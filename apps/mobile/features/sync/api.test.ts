@@ -37,21 +37,24 @@ afterEach(() => {
 });
 
 const session = () => new SyncSession(url, '01a1aff5-1af5-7274-9206-34904232e045', identityFromSeed(new Uint8Array(32)));
-/** How long `p` took to settle, and with what. */
-async function timed<T>(p: Promise<T>) {
-  const start = Date.now();
-  const outcome = await p.then(
+/**
+ * How long the request `start` makes took to settle, and with what. Timed from before it starts: its deadline is set
+ * inside, before the first fetch's synchronous setup (which can take 20 ms on a busy CI runner).
+ */
+async function timed<T>(start: () => Promise<T>) {
+  const startedAt = Date.now();
+  const outcome = await start().then(
     (value) => ({ value, error: null as unknown }),
     (error: unknown) => ({ value: null, error }),
   );
-  return { ...outcome, ms: Date.now() - start };
+  return { ...outcome, ms: Date.now() - startedAt };
 }
 
 describe('sync requests', () => {
   it('give up on a server that takes the request and never answers, as unreachable (retried)', async () => {
     Object.assign(TIMEOUTS, { baseMs: 200 });
     handle = () => {}; // never answers
-    const { error, ms } = await timed(call(url, 'GET', '/v1/info'));
+    const { error, ms } = await timed(() => call(url, 'GET', '/v1/info'));
     expect(error).toBeInstanceOf(SyncHttpError);
     expect((error as InstanceType<typeof SyncHttpError>).status).toBe(0);
     expect(ms).toBeGreaterThanOrEqual(190);
@@ -67,10 +70,10 @@ describe('sync requests', () => {
     };
     expect(await call(url, 'POST', '/v1/sync/push', { data: 'x'.repeat(4000) })).toEqual({ ok: true });
     // The same wait for a small one is too long.
-    expect((await timed(call(url, 'POST', '/v1/sync/push', { data: 'x' }))).error).toBeInstanceOf(SyncHttpError);
+    expect((await timed(() => call(url, 'POST', '/v1/sync/push', { data: 'x' }))).error).toBeInstanceOf(SyncHttpError);
     // Never past maxUploadMs, however large.
     Object.assign(TIMEOUTS, { maxUploadMs: 300 });
-    expect((await timed(call(url, 'POST', '/v1/sync/push', { data: 'x'.repeat(4000) }))).error).toBeInstanceOf(SyncHttpError);
+    expect((await timed(() => call(url, 'POST', '/v1/sync/push', { data: 'x'.repeat(4000) }))).error).toBeInstanceOf(SyncHttpError);
   });
 
   it('give up on a photo whose body stops coming, after the time its size allows', async () => {
@@ -79,7 +82,7 @@ describe('sync requests', () => {
       res.writeHead(200, { 'content-length': '300' });
       res.write(new Uint8Array(10)); // then nothing
     };
-    const { error, ms } = await timed(session().getBlob('01a1aff5-1af5-7274-9206-349143438004'));
+    const { error, ms } = await timed(() => session().getBlob('01a1aff5-1af5-7274-9206-349143438004'));
     expect((error as InstanceType<typeof SyncHttpError>).status).toBe(0);
     // The headers arrive at once; then 200 + 300 ms for 300 bytes.
     expect(ms).toBeGreaterThanOrEqual(450);
@@ -91,24 +94,24 @@ describe('sync requests', () => {
       res.statusCode = 409;
       res.end(JSON.stringify({ message: 'Pull first' }));
     };
-    const { error } = await timed(session().request('POST', '/v1/keys/rotate', {}));
+    const { error } = await timed(() => session().request('POST', '/v1/keys/rotate', {}));
     expect(error).toMatchObject({ status: 409, message: 'Pull first' });
     handle = (_req, res) => {
       res.statusCode = 502;
       res.end('<html>Bad gateway</html>');
     };
-    expect((await timed(call(url, 'GET', '/v1/info'))).error).toMatchObject({ status: 502 });
+    expect((await timed(() => call(url, 'GET', '/v1/info'))).error).toMatchObject({ status: 502 });
   });
 
   it('are cancelled with their session: in flight and later, as SyncCancelled (not retried)', async () => {
     handle = () => {}; // never answers
     const s = session();
-    const pending = timed(s.request('GET', '/v1/families/me/log'));
+    const pending = timed(() => s.request('GET', '/v1/families/me/log'));
     setTimeout(() => s.abort(), 100);
     const { error, ms } = await pending;
     expect(error).toBeInstanceOf(SyncCancelled);
     expect(ms).toBeLessThan(1000);
-    expect((await timed(s.request('GET', '/v1/keys'))).error).toBeInstanceOf(SyncCancelled);
-    expect((await timed(s.putBlob('01a1aff5-1af5-7274-9206-349143438004', new Uint8Array(5)))).error).toBeInstanceOf(SyncCancelled);
+    expect((await timed(() => s.request('GET', '/v1/keys'))).error).toBeInstanceOf(SyncCancelled);
+    expect((await timed(() => s.putBlob('01a1aff5-1af5-7274-9206-349143438004', new Uint8Array(5)))).error).toBeInstanceOf(SyncCancelled);
   });
 });

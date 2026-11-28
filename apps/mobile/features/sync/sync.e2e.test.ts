@@ -1,7 +1,8 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { newRecoveryWords } from '@subby/shared/crypto';
-import { decodeInviteQr, encodeInviteQr } from '@subby/shared/sync';
+import { fromBase64, newRecoveryWords, toBase64 } from '@subby/shared/crypto';
+import { t } from '@subby/shared/i18n';
+import { decodeInviteQr, encodeInviteQr, type InviteResponse } from '@subby/shared/sync';
 import type { LogEntry } from '@subby/shared';
 import { startSyncServer, type SyncServer } from '../../test/syncServer';
 // The server's simulated app: the other phone in the family.
@@ -339,5 +340,103 @@ describe.skipIf(!server)('sync with the real server', () => {
       await useLogStore.getState().addLog({ type: 'diaper', condition: 'dirty' });
       expect(await pending()).toBeGreaterThan(0);
     });
+  });
+
+  describe('recovering with the recovery words, and joining going wrong', () => {
+    const lost = new TestClient(server?.url ?? '');
+    const words = newRecoveryWords();
+    const cleo = '01a1aff5-0000-7000-8000-00000000c001';
+    const logLength = async () => (await sessionFor(sync()).log()).entries.length;
+
+    it("needs sync set up to invite, and recovery words some family has", async () => {
+      await engine.turnOffSync();
+      await expect(family.createInvite()).rejects.toThrow(t('sync.error.notSetUp'));
+      await expect(family.recoverFamily(server!.url, newRecoveryWords(), 'merge', 'Pixel 10')).rejects.toThrow(t('sync.error.recoveryNoFamily'));
+    });
+
+    it('recovers a family with the words alone, replacing what was on this phone', async () => {
+      await lost.createFamily();
+      await lost.push([lost.seal('child', cleo, { name: 'Cleo', birthDate: '2025-03-01', birthTime: null, dueDate: null, sex: null, photoBlob: null })]);
+      await lost.setRecovery(words);
+      files.set('left-behind.jpg', new Uint8Array(10));
+
+      await family.recoverFamily(server!.url, words, 'replace', 'Pixel 10');
+      await settle();
+      expect(sync().familyId).toBe(lost.familyId);
+      expect(db.select().from(schema.childrenTable).all().map((c) => c.id)).toEqual([cleo]);
+      expect(useChildStore.getState().children.map((c) => c.name)).toEqual(['Cleo']);
+      expect(files.size).toBe(0);
+      expect(useSyncStore.getState().members.map((m) => m.id).sort()).toEqual([lost.deviceId, sync().deviceId].sort());
+    });
+
+    it('removes the lost phones in one go, skipping itself and phones not in the family', async () => {
+      const before = await logLength();
+      await family.removeDevices([]);
+      await family.removeDevices(['01a1aff5-0000-7000-8000-0000000dead0']);
+      expect(await logLength()).toBe(before);
+      await family.removeDevices([lost.deviceId, sync().deviceId, '01a1aff5-0000-7000-8000-0000000dead0']);
+      await settle();
+      // One `remove` and one new epoch.
+      expect(await logLength()).toBe(before + 2);
+      expect(useSyncStore.getState().members.map((m) => m.id)).toEqual([sync().deviceId]);
+    });
+
+    it('sets the same words again without logging them twice; new words owe a new key', async () => {
+      const before = await logLength();
+      await family.setRecoveryKey(words);
+      expect(await logLength()).toBe(before);
+      const epoch = (await engine.refreshKeys(sessionFor(sync()))).epoch;
+      await family.setRecoveryKey(newRecoveryWords());
+      await settle();
+      // The old words must not read on: the run after starts a new epoch.
+      expect((await engine.refreshKeys(sessionFor(sync()))).epoch).toBe(epoch + 1);
+    });
+
+    it('refuses a claim altered on the way', async () => {
+      const invite = await family.createInvite();
+      await new TestClient(server!.url).claim(decodeInviteQr(invite.code));
+      const { claimant } = await family.inviteStatus(invite.inviteId);
+      const altered = { ...claimant!, boxKey: toBase64(randomBytes(32)) };
+      expect(() => family.claimCode(invite, altered)).toThrow(t('sync.error.claimAltered'));
+    });
+
+    it('says what went wrong with a code: unknown, already used, or the connection', async () => {
+      await engine.turnOffSync();
+      const host = new TestClient(server!.url);
+      await host.createFamily();
+      const { qr } = await host.invite();
+      await expect(family.claimInvite(encodeInviteQr({ ...qr, i: randomUUID() }))).rejects.toThrow(t('sync.error.codeInvalid'));
+      await new TestClient(server!.url).claim(qr);
+      await expect(family.claimInvite(encodeInviteQr(qr))).rejects.toThrow(t('sync.error.codeUsed'));
+      const unknown = { qr: { ...qr, i: randomUUID() }, deviceId: randomUUID(), code: '' };
+      await expect(family.joinStatus(unknown)).rejects.toThrow(t('sync.error.connectionLost'));
+    });
+
+    it("refuses a family whose phone list doesn't have the phone from the QR code", async () => {
+      const host = new TestClient(server!.url);
+      await host.createFamily();
+      const { qr, secret } = await host.invite();
+      // A QR code naming another inviting phone than the one that's in the family.
+      const join = await family.claimInvite(encodeInviteQr({ ...qr, p: toBase64(randomBytes(32)) }));
+      await (await host.reviewClaim(qr.i, secret)).approve();
+      await expect(family.finishJoin(join, 'merge', 'Pixel 10')).rejects.toThrow(t('sync.error.logMismatch'));
+      expect(useSettingsStore.getState().sync).toBeNull();
+    });
+
+    it('waits for the inviting phone to hand over the keys', async () => {
+      const host = new TestClient(server!.url);
+      await host.createFamily();
+      const { qr } = await host.invite();
+      const join = await family.claimInvite(encodeInviteQr(qr));
+      const { claimant } = await host.request<InviteResponse>('GET', `/v1/invites/${qr.i}`);
+      // Added to the phone list, but the grant comes late (the inviting phone's app was closed in between).
+      await host.append({ type: 'add', deviceId: claimant!.deviceId, keys: { sign: fromBase64(claimant!.signKey), box: fromBase64(claimant!.boxKey) } });
+      const joined = family.finishJoin(join, 'merge', 'Pixel 10');
+      await new Promise((r) => setTimeout(r, 300));
+      await host.grantAll(claimant!.deviceId, fromBase64(claimant!.boxKey));
+      await joined;
+      await settle();
+      expect(sync().familyId).toBe(host.familyId);
+    }, 15_000);
   });
 });
