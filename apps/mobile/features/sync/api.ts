@@ -30,6 +30,61 @@ export const isHttpError = (e: unknown, ...statuses: number[]): e is SyncHttpErr
 /** Records per pull page. */
 const PULL_PAGE = 500;
 
+/**
+ * How long a request may take. React Native's Android HTTP client has no timeouts at all, so a stalled connection
+ * would hang a sync run until the app is killed (A19). Every request gets `baseMs` (connecting, the server's work, a
+ * small answer) plus its size at `bytesPerMs` (16 KB/s, about 128 kbit/s: a very slow connection). Uploads stop
+ * at `maxUploadMs`: the server gives up on a request after 5 minutes anyway. A photo download gets its size's time
+ * once the server has said how big it is. Changed only by tests.
+ */
+export const TIMEOUTS = { baseMs: 60_000, bytesPerMs: 16, maxUploadMs: 5.5 * 60_000 };
+
+const uploadTime = (bytes: number) => Math.min(TIMEOUTS.baseMs + bytes / TIMEOUTS.bytesPerMs, Math.max(TIMEOUTS.baseMs, TIMEOUTS.maxUploadMs));
+const downloadTime = (bytes: number) => TIMEOUTS.baseMs + bytes / TIMEOUTS.bytesPerMs;
+
+/** The session was cancelled (`SyncSession.abort`, turning sync off): not a failure to report or retry. */
+export class SyncCancelled extends Error {
+  constructor() {
+    super('Sync was cancelled'); // i18n-ignore
+  }
+}
+
+/** A request's time limit, which also gives up when `outer` (the session's) is aborted. */
+class Deadline {
+  private readonly controller = new AbortController();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly onOuter = () => this.controller.abort();
+
+  constructor(
+    ms: number,
+    private readonly outer?: AbortSignal,
+  ) {
+    if (outer?.aborted) this.controller.abort();
+    outer?.addEventListener('abort', this.onOuter);
+    this.extend(ms);
+  }
+
+  get signal() {
+    return this.controller.signal;
+  }
+
+  /** From now, `ms` more (a download, once its size is known). */
+  extend(ms: number) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.controller.abort(), ms);
+  }
+
+  done() {
+    if (this.timer) clearTimeout(this.timer);
+    this.outer?.removeEventListener('abort', this.onOuter);
+  }
+
+  /** What a request that failed to complete throws: cancelled with the session, else unreachable (also a timeout). */
+  failure(server: string) {
+    return this.outer?.aborted ? new SyncCancelled() : new SyncHttpError(0, t('sync.error.unreachable', { server }));
+  }
+}
+
 /** The official Subby Sync server (hosted, paid after the trial). Any other address is a self-hosted one. */
 export const OFFICIAL_SERVER = 'https://sync.subby.baby';
 export const isOfficialServer = (server: string) => normalizeServerUrl(server) === OFFICIAL_SERVER;
@@ -50,23 +105,42 @@ export function normalizeServerUrl(input: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-export async function call<T>(server: string, method: string, path: string, body?: unknown, token?: string): Promise<T> {
+/** One JSON request, within its time limit (`TIMEOUTS`); `signal` is the session's (`SyncSession.abort`). */
+export async function call<T>(server: string, method: string, path: string, body?: unknown, token?: string, signal?: AbortSignal): Promise<T> {
+  const sent = body !== undefined ? JSON.stringify(body) : undefined;
+  const deadline = new Deadline(uploadTime(sent?.length ?? 0), signal);
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`${server}${path}`, {
       method,
       headers: {
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(sent !== undefined ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: sent,
+      signal: deadline.signal,
     });
+    text = await res.text();
   } catch {
-    throw new SyncHttpError(0, t('sync.error.unreachable', { server }));
+    throw deadline.failure(server);
+  } finally {
+    deadline.done();
   }
-  const json = (await res.json().catch(() => ({}))) as { message?: string };
+  let json: { message?: string } = {};
+  try {
+    json = JSON.parse(text) as { message?: string };
+  } catch {
+    // Not JSON (a proxy's error page): the status says enough.
+  }
   if (!res.ok) throw new SyncHttpError(res.status, json.message ?? t('sync.error.server', { status: String(res.status) }), json);
   return json as T;
+}
+
+/** A photo transfer's answer, or its status as a `SyncHttpError`. */
+function checked<R extends { ok: boolean; status: number }>(res: R): R {
+  if (!res.ok) throw new SyncHttpError(res.status, t('sync.error.server', { status: String(res.status) }));
+  return res;
 }
 
 /** The address answers, but it isn't a Subby Sync server. */
@@ -90,6 +164,8 @@ export const createFamily = (server: string, body: { familyId: string; entry: De
  */
 export class SyncSession {
   private token: string | null = null;
+  /** Aborted by `abort`: every request in flight gives up, and later ones fail at once (`SyncCancelled`). */
+  private readonly cancel = new AbortController();
 
   constructor(
     readonly server: string,
@@ -100,11 +176,15 @@ export class SyncSession {
 
   async login(): Promise<VerifyResponse> {
     const who = this.asRecovery ? { recoverySignKey: toBase64(this.identity.sign.publicKey) } : { deviceId: this.deviceId };
-    const { challenge } = await call<ChallengeResponse>(this.server, 'POST', '/v1/auth/challenge', who);
-    const res = await call<VerifyResponse>(this.server, 'POST', '/v1/auth/verify', {
-      challenge,
-      signature: toBase64(sign(this.identity, authMessage(challenge))),
-    });
+    const { challenge } = await call<ChallengeResponse>(this.server, 'POST', '/v1/auth/challenge', who, undefined, this.cancel.signal);
+    const res = await call<VerifyResponse>(
+      this.server,
+      'POST',
+      '/v1/auth/verify',
+      { challenge, signature: toBase64(sign(this.identity, authMessage(challenge))) },
+      undefined,
+      this.cancel.signal,
+    );
     this.token = res.token;
     return res;
   }
@@ -122,7 +202,12 @@ export class SyncSession {
   }
 
   request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    return this.authed((token) => call<T>(this.server, method, path, body, token));
+    return this.authed((token) => call<T>(this.server, method, path, body, token, this.cancel.signal));
+  }
+
+  /** Cancels every request of this session, now and later (sync turned off). They throw `SyncCancelled`. */
+  abort() {
+    this.cancel.abort();
   }
 
   log = () => this.request<{ entries: DeviceLogEntry[] }>('GET', '/v1/families/me/log');
@@ -142,42 +227,52 @@ export class SyncSession {
 
   /** Uploads an encrypted file. Uses expo/fetch, which sends and receives raw bytes natively. */
   putBlob = (id: string, data: Uint8Array) =>
-    this.raw((token) =>
-      expoFetch(`${this.server}/v1/blobs/${id}`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${token}` },
-        body: data as Uint8Array<ArrayBuffer>,
-      }),
-    ).then(() => undefined);
+    this.raw(data.length, async (token, deadline) => {
+      checked(
+        await expoFetch(`${this.server}/v1/blobs/${id}`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${token}` },
+          body: data as Uint8Array<ArrayBuffer>,
+          signal: deadline.signal,
+        }),
+      );
+    });
 
   /** Downloads an encrypted file; null when the server no longer has it (its record moved on). */
   getBlob = async (id: string): Promise<Uint8Array | null> => {
     try {
-      const res = await this.raw((token) => expoFetch(`${this.server}/v1/blobs/${id}`, { headers: { authorization: `Bearer ${token}` } }));
-      // No photo is larger than the server takes, so a bigger answer isn't one (and would be read into memory whole).
-      // Skipped like one that doesn't decrypt, so one bad answer can't stop sync.
-      if (Number(res.headers.get('content-length') ?? 0) > MAX_BLOB_BYTES + 1) { // i18n-ignore
-        console.warn(`[sync] photo ${id} is larger than any photo can be`); // i18n-ignore
-        return null;
-      }
-      const data = new Uint8Array(await res.arrayBuffer());
-      return data.length > MAX_BLOB_BYTES + 1 ? null : data;
+      return await this.raw(0, async (token, deadline) => {
+        const res = checked(await expoFetch(`${this.server}/v1/blobs/${id}`, { headers: { authorization: `Bearer ${token}` }, signal: deadline.signal }));
+        // No photo is larger than the server takes, so a bigger answer isn't one (and would be read into memory whole).
+        // Skipped like one that doesn't decrypt, so one bad answer can't stop sync.
+        const length = Number(res.headers.get('content-length') ?? 0); // i18n-ignore
+        if (length > MAX_BLOB_BYTES + 1) { // i18n-ignore
+          console.warn(`[sync] photo ${id} is larger than any photo can be`); // i18n-ignore
+          return null;
+        }
+        // The body's time, by its size (the largest photo's, when the server didn't say).
+        deadline.extend(downloadTime(length || MAX_BLOB_BYTES));
+        const data = new Uint8Array(await res.arrayBuffer());
+        return data.length > MAX_BLOB_BYTES + 1 ? null : data;
+      });
     } catch (e) {
       if (isHttpError(e, 404)) return null;
       throw e;
     }
   };
 
-  private raw<R extends { ok: boolean; status: number }>(send: (token: string) => Promise<R>): Promise<R> {
+  /** A photo transfer within its time limit (`upload`: the bytes it sends). */
+  private raw<R>(upload: number, send: (token: string, deadline: Deadline) => Promise<R>): Promise<R> {
     return this.authed(async (token) => {
-      let res: R;
+      const deadline = new Deadline(uploadTime(upload), this.cancel.signal);
       try {
-        res = await send(token);
-      } catch {
-        throw new SyncHttpError(0, t('sync.error.unreachable', { server: this.server }));
+        return await send(token, deadline);
+      } catch (e) {
+        if (e instanceof SyncHttpError) throw e;
+        throw deadline.failure(this.server);
+      } finally {
+        deadline.done();
       }
-      if (!res.ok) throw new SyncHttpError(res.status, t('sync.error.server', { status: String(res.status) }));
-      return res;
     });
   }
 
