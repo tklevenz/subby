@@ -32,7 +32,7 @@ import { useChildStore } from '../../store/useChildStore';
 import { useLogStore } from '../../store/useLogStore';
 import { activeChildOf } from '../../store/useActiveChild';
 import { useSettingsStore, type SyncSettings } from '../../store/useSettingsStore';
-import { checkServer, createFamily, isHttpError, normalizeServerUrl, sealEpochs, sealTo, SyncHttpError, SyncSession } from './api';
+import { checkServer, createFamily, isHttpError, normalizeServerUrl, sealEpochs, sealTo, SyncCancelled, SyncHttpError, SyncSession } from './api';
 import { notifyFamily, notifyRemoved } from '../reminders/family';
 import { requestNotifications } from '../reminders/scheduler';
 import { IdentityLostError, clearSyncSecrets, deviceIdentity, ensureDeviceIdentity, hasDeviceIdentity, loadFamilyKeys, saveFamilyKeys } from './keystore';
@@ -43,7 +43,7 @@ import { cancelInactivityWarning, planInactivityWarning } from './inactivity';
 import { removeDevices } from './family';
 import { applyOpened, applyPage, openAll, quietNextRun, takePulledLogs, type DeviceBody } from './apply';
 import { closeLive } from './live';
-import { INITIAL_STATUS, dropSession, newSyncSettings, saveSync, sessionFor, syncSettings, useSyncStore } from './state';
+import { INITIAL_STATUS, cancelSession, dropSession, newSyncSettings, saveSync, sessionFor, syncSettings, useSyncStore } from './state';
 
 /** Rows per push request (a batch of large notes is split further by `pushChunks`). */
 const PUSH_BATCH = 500;
@@ -71,6 +71,7 @@ export function askForSyncNotifications() {
 
 /** Creates a new family on the server with this phone as its first device, then uploads everything. */
 export async function setUpSync(serverInput: string, deviceName: string) {
+  await syncSettled();
   const server = normalizeServerUrl(serverInput);
   await checkServer(server);
 
@@ -95,22 +96,47 @@ export async function setUpSync(serverInput: string, deviceName: string) {
   askForSyncNotifications();
 }
 
-/** Stops syncing on this phone. Local data stays; this phone's keys are forgotten. */
-export async function turnOffSync() {
-  const settings = syncSettings();
-  // Leave the family properly when the server is reachable; offline, the other phones can remove this one.
-  // The last phone leaving deletes the family on the server.
-  if (settings) await leaveFamily(settings).catch(() => {});
-  await forgetSync();
+/** Turning sync off, while it's going: no run starts, and setup and joining wait for it (`syncSettled`). */
+let stopping: Promise<void> | null = null;
+
+/**
+ * Stops syncing on this phone. Local data stays; this phone's keys are forgotten. A run going on is cancelled and
+ * waited for first: it holds the settings it started with, and its writes, alerts and inactivity warning must not
+ * land after sync is off, or on a family this phone sets up or joins next (A20).
+ */
+export function turnOffSync(): Promise<void> {
+  stopping ??= (async () => {
+    try {
+      const settings = syncSettings();
+      // A sync asked for just before doesn't run after, and live notifications stop asking.
+      if (timer) clearTimeout(timer);
+      timer = null;
+      closeLive();
+      cancelSession();
+      await running?.catch(() => {});
+      // Leave the family properly when the server is reachable; offline, the other phones can remove this one.
+      // The last phone leaving deletes the family on the server.
+      if (settings) await leaveFamily(settings).catch(() => {});
+      await forgetSync();
+    } finally {
+      stopping = null;
+    }
+  })();
+  return stopping;
+}
+
+/** Resolves once no run is going and sync isn't being turned off: before setting up or joining a family. */
+export async function syncSettled() {
+  await stopping;
+  await running?.catch(() => {});
 }
 
 async function forgetSync() {
-  // A sync asked for just before doesn't run after.
-  if (timer) clearTimeout(timer);
-  timer = null;
   closeLive();
   forgetAccess();
   dropSession();
+  failures = 0;
+  takePulledLogs(); // entries of the family just left: no alerts for them on the next one
   await cancelInactivityWarning();
   await useSettingsStore.getState().set('sync', null);
   await clearSyncSecrets();
@@ -119,7 +145,8 @@ async function forgetSync() {
 }
 
 async function leaveFamily(settings: SyncSettings) {
-  const api = sessionFor(settings);
+  // Not `sessionFor`: that one is cancelled by now.
+  const api = new SyncSession(settings.server, settings.deviceId, deviceIdentity());
   const { entries, state } = await refreshMembers(api, settings);
   const me = { id: settings.deviceId, keys: deviceIdentity() };
   const entry = appendEntry(state, entries.length, me, { type: 'remove', deviceId: settings.deviceId }, Date.now());
@@ -134,8 +161,9 @@ let again = false; // a request that came in during a run: one more run after it
 let failures = 0;
 const RETRY_MS = [5_000, 15_000, 60_000, 5 * 60_000];
 
-/** Runs a sync now, or once more right after the current one finishes. */
+/** Runs a sync now, or once more right after the current one finishes. Nothing while sync is being turned off. */
 export function syncNow(): Promise<void> {
+  if (stopping) return Promise.resolve();
   if (running) {
     again = true;
     return running;
@@ -143,7 +171,7 @@ export function syncNow(): Promise<void> {
   running = (async () => {
     try {
       // `again` (a request during the run) and the run's own answer (it followed a move, or the server was restored).
-      for (let repeat = true; repeat; ) {
+      for (let repeat = true; repeat && !stopping; ) {
         again = false;
         repeat = (await runOnce()) || again;
       }
@@ -165,7 +193,7 @@ export function syncNow(): Promise<void> {
 let timer: ReturnType<typeof setTimeout> | null = null;
 /** Debounced trigger for local writes, app foreground and live notifications. */
 export function requestSync(delayMs = 1500) {
-  if (!syncSettings()) return;
+  if (!syncSettings() || stopping) return;
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
@@ -212,7 +240,7 @@ async function runOnce(): Promise<boolean> {
     if (settings.photosFamily !== settings.familyId) {
       await forgetPhotoUploads({ onlyLocal: true });
       await queueUnsyncedPhotos();
-      await saveSync({ photosFamily: settings.familyId });
+      await saveSync({ photosFamily: settings.familyId }, settings.familyId);
     }
     // A phone without an unlock (hosted, after the trial) still pulls; its own changes wait, pending, until it's unlocked.
     await refreshEntitlement(api);
@@ -223,7 +251,7 @@ async function runOnce(): Promise<boolean> {
       merged = first.applied;
       restarted ||= first.again;
       await forgetPhotoUploads({ onlyPending: true });
-      await saveSync({ merging: undefined });
+      await saveSync({ merging: undefined }, settings.familyId);
     }
     const pushed = canWrite() ? await pushUnlessLocked(api, settings, keys) : { applied: false, tooLarge: 0 };
     const pulled = await pullAll(api, settings, keys, syncSettings()?.lastSeq ?? settings.lastSeq);
@@ -242,15 +270,17 @@ async function runOnce(): Promise<boolean> {
     }
     // After the names: an earlier entry of this phone in the family goes.
     restarted = (await removeFormerSelves(api, state, settings.deviceId).catch((e) => void console.warn('[sync] removing an earlier entry failed', e))) || restarted;
-    await saveSync({ lastSyncedAt: Date.now() });
+    // Being turned off (the failure above may have been that): no alerts or warning for the family it's leaving.
+    if (stopping) throw new SyncCancelled();
+    await saveSync({ lastSyncedAt: Date.now() }, settings.familyId);
     if (applied || photos) await reloadStores();
     await notifyFamily(takePulledLogs()).catch((e) => console.warn('Family notifications failed', e)); // i18n-ignore
     await planInactivityWarning(useAccessStore.getState().entitlement?.inactiveDays).catch((e) => console.warn('Planning the inactivity warning failed', e)); // i18n-ignore
     useSyncStore.setState({ phase: 'idle', error: null, removed: false, identityLost: false, progress: null, pending: await pendingCount(), tooLarge: pushed.tooLarge });
     return restarted;
   } catch (e) {
-    // Sync was turned off while this run was going: its failure (the session went with it) isn't news.
-    if (!syncSettings()) {
+    // Sync is being turned off (its session was cancelled), or already was: this run's failure isn't news.
+    if (e instanceof SyncCancelled || !syncSettings()) {
       useSyncStore.setState({ ...INITIAL_STATUS, lastError: useSyncStore.getState().lastError });
       return false;
     }
@@ -260,7 +290,7 @@ async function runOnce(): Promise<boolean> {
     useSyncStore.setState({ phase: 'error', error: message, lastError: { message, at: Date.now() }, removed, identityLost, progress: null, pending: await pendingCount() });
     if (removed && !syncSettings()?.removedNotified) {
       await notifyRemoved().catch((n) => console.warn('Removed notification failed', n)); // i18n-ignore
-      await saveSync({ removedNotified: true });
+      await saveSync({ removedNotified: true }, settings.familyId);
     }
     throw e;
   }
@@ -302,13 +332,13 @@ export async function refreshMembers(api: SyncSession, settings: SyncSettings) {
   assertLogContinues(entries, saved?.logSeen ?? settings.logSeen);
   const state = verifyDeviceLog(entries);
   if (saved?.logSeen?.length !== entries.length || saved?.log?.length !== entries.length) {
-    await saveSync({ logSeen: { length: entries.length, head: state.head }, log: entries });
+    await saveSync({ logSeen: { length: entries.length, head: state.head }, log: entries }, settings.familyId);
   }
   if (!state.members.has(settings.deviceId)) throw new SyncHttpError(401, 'Removed'); // i18n-ignore
   const ids = [...state.members.keys()];
   const known = new Set(settings.knownDevices ?? [settings.deviceId]);
   const added = ids.filter((id) => !known.has(id));
-  if (added.length || ids.length !== known.size) await saveSync({ knownDevices: ids });
+  if (added.length || ids.length !== known.size) await saveSync({ knownDevices: ids }, settings.familyId);
   useSyncStore.setState((s) => ({
     members: ids.map((id) => ({ id, isMe: id === settings.deviceId })),
     hasRecovery: state.recovery !== null,
@@ -511,7 +541,7 @@ async function pullAll(api: SyncSession, settings: SyncSettings, { keys, epoch, 
   // Already past an old epoch's end (a rotation since the last pull closed it there): noted before anything this
   // server answers can start pulling over.
   const pulledBefore = pulledEpochs({ closedAt }, since, syncSettings()?.pulledEpochs);
-  if (pulledBefore > (syncSettings()?.pulledEpochs ?? 0)) await saveSync({ pulledEpochs: pulledBefore });
+  if (pulledBefore > (syncSettings()?.pulledEpochs ?? 0)) await saveSync({ pulledEpochs: pulledBefore }, settings.familyId);
   for (let first = true; ; first = false) {
     const sentAt = Date.now();
     const page = await api.pull(seq);
@@ -526,13 +556,13 @@ async function pullAll(api: SyncSession, settings: SyncSettings, { keys, epoch, 
     if (seq > 0 && (restored || serverWentBack(seq, page))) {
       // Each one uploads every photo again: a server claiming restores over and over gets one per RESYNC_COOLDOWN_MS.
       if (Date.now() - (syncSettings()?.resyncedAt ?? 0) < RESYNC_COOLDOWN_MS) throw new Error(t('sync.error.restoredAgain'));
-      await resyncAfterRestore(api, { epoch, seq: restored ? Math.min(page.restored?.seq ?? 0, page.seq) : page.seq }, Math.max(gen, seenGen));
+      await resyncAfterRestore(api, settings.familyId, { epoch, seq: restored ? Math.min(page.restored?.seq ?? 0, page.seq) : page.seq }, Math.max(gen, seenGen));
       seq = 0;
       applied = true;
       again = true;
       continue;
     }
-    if (restored) await saveSync({ restoreGen: gen });
+    if (restored) await saveSync({ restoreGen: gen }, settings.familyId);
     if (!pageContinues(seq, page)) throw new Error(t('sync.error.pageStalled', { seq: String(seq) }));
     const genuine = page.records.filter((r) => {
       if (r.seq > seq && r.seq <= page.seq && genuineAt(closedAt, r.epoch, r.seq)) return true; // i18n-ignore
@@ -546,7 +576,7 @@ async function pullAll(api: SyncSession, settings: SyncSettings, { keys, epoch, 
     }
     seq = page.seq;
     const pulled = pulledEpochs({ closedAt }, seq, syncSettings()?.pulledEpochs);
-    await saveSync({ lastSeq: seq, ...(pulled > (syncSettings()?.pulledEpochs ?? 0) ? { pulledEpochs: pulled } : {}) });
+    await saveSync({ lastSeq: seq, ...(pulled > (syncSettings()?.pulledEpochs ?? 0) ? { pulledEpochs: pulled } : {}) }, settings.familyId);
     if (!page.more) return { applied, again };
   }
 }
@@ -568,16 +598,17 @@ const RESYNC_COOLDOWN_MS = 6 * 60 * 60 * 1000;
  * past the restore's seq were written after the backup by a phone the log had already removed (`floor`).
  * Each step is safe to repeat: until the new count is saved, the next run starts here again.
  */
-async function resyncAfterRestore(api: SyncSession, floor: RestoreFloor, gen: number) {
+async function resyncAfterRestore(api: SyncSession, familyId: string, floor: RestoreFloor, gen: number) {
   console.warn(`[sync] the server was restored from a backup (count ${gen}, seq ${floor.seq}); syncing everything again`);
   useSyncStore.setState({ progress: { label: t('sync.progress.restoring'), done: 0 } });
   await uploadPhotosAsTheyAre(api, (done) => useSyncStore.setState({ progress: { label: t('sync.progress.restoring'), done } }), true);
   await markAllPending();
-  const settings = syncSettings()!;
+  const settings = syncSettings();
+  if (settings?.familyId !== familyId) return; // turned off meanwhile
   const name = settings.names?.[settings.deviceId];
   if (name && canWrite()) await pushDeviceName(name);
   quietNextRun();
-  await saveSync({ lastSeq: 0, restoreGen: gen, floors: [...(settings.floors ?? []), floor], resyncedAt: Date.now() });
+  await saveSync({ lastSeq: 0, restoreGen: gen, floors: [...(settings.floors ?? []), floor], resyncedAt: Date.now() }, familyId);
 }
 let ownTag: string | null | undefined;
 /** This phone's `installTag` (Android), or null (iOS: `formerSelves` goes by the signing key there; Expo Go). */
@@ -621,7 +652,7 @@ export async function pushDeviceName(name: string, deviceId?: string) {
     names: { ...settings.names, [id]: name },
     nameVersions: { ...settings.nameVersions, [id]: { updatedAt: meta.updatedAt, deviceId: meta.deviceId } },
     ...(tag ? { tags: { ...settings.tags, [id]: tag } } : {}),
-  });
+  }, settings.familyId);
 }
 
 async function reloadStores() {

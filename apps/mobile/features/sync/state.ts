@@ -48,21 +48,39 @@ export const INITIAL_STATUS: SyncStatus = {
 export const useSyncStore = create<SyncStatus>(() => INITIAL_STATUS);
 
 let session: SyncSession | null = null;
+/** Sync is being turned off: every session handed out is cancelled, until `dropSession`. */
+let cancelled = false;
 export function sessionFor(s: SyncSettings) {
   if (!session || session.server !== s.server || session.deviceId !== s.deviceId) {
     session = new SyncSession(s.server, s.deviceId, deviceIdentity());
+    if (cancelled) session.abort();
   }
   return session;
 }
-/** The next request logs in again (after a server switch or turning sync off). */
+/**
+ * Turning sync off: the session's requests give up at once (`SyncCancelled`), and so does every later one, from
+ * whatever still holds or asks for the session, until `dropSession`. Leaving the family uses a session of its own.
+ */
+export const cancelSession = () => {
+  cancelled = true;
+  session?.abort();
+};
+/** The next request logs in again (after turning sync off). */
 export const dropSession = () => {
   session = null;
+  cancelled = false;
 };
 
 export const syncSettings = () => useSettingsStore.getState().sync;
-export const saveSync = (patch: Partial<SyncSettings>) => {
+/**
+ * Merges `patch` into the sync settings. With `familyId` (the family the patch was worked out for), only while the
+ * settings are still that family's: a write that arrives after sync was turned off and set up again (or joined)
+ * would otherwise land on the new family's settings (an old `lastSeq` or `pulledEpochs`, A20).
+ */
+export const saveSync = (patch: Partial<SyncSettings>, familyId?: string) => {
   const current = syncSettings();
-  return current ? useSettingsStore.getState().set('sync', { ...current, ...patch }) : Promise.resolve();
+  if (!current || (familyId !== undefined && current.familyId !== familyId)) return Promise.resolve();
+  return useSettingsStore.getState().set('sync', { ...current, ...patch });
 };
 
 /** The settings of a phone that just began syncing with a family (set up, joined, recovered). */

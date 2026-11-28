@@ -30,7 +30,7 @@ import { useLogStore } from '../../store/useLogStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { call, checkServer, isHttpError, normalizeServerUrl, sealEpochs, SyncSession } from './api';
 import { deviceIdentity, ensureDeviceIdentity, loadFamilyKeys, saveFamilyKeys } from './keystore';
-import { askForSyncNotifications, pushDeviceName, refreshKeys, refreshMembers, requestSync, rotateKeys } from './engine';
+import { askForSyncNotifications, pushDeviceName, refreshKeys, refreshMembers, requestSync, rotateKeys, syncSettled } from './engine';
 import { newSyncSettings, saveSync, sessionFor, syncSettings } from './state';
 
 const member = () => {
@@ -80,7 +80,7 @@ export async function approveClaim(claimant: NonNullable<InviteResponse['claiman
     await api.appendLog(entry);
   }
   await api.grant(claimant.deviceId, sealEpochs(keys.box, loadFamilyKeys()));
-  await saveSync({ knownDevices: [...(settings.knownDevices ?? []), claimant.deviceId] });
+  await saveSync({ knownDevices: [...(settings.knownDevices ?? []), claimant.deviceId] }, settings.familyId);
   requestSync(0);
 }
 
@@ -119,7 +119,7 @@ export async function removeDevices(deviceIds: string[]) {
 
   const names = { ...settings.names };
   for (const deviceId of deviceIds) delete names[deviceId];
-  await saveSync({ names, knownDevices: [...after.members.keys()] });
+  await saveSync({ names, knownDevices: [...after.members.keys()] }, settings.familyId);
   await refreshMembers(api, { ...settings, knownDevices: [...after.members.keys()] });
   requestSync(0);
 }
@@ -257,6 +257,8 @@ async function completeJoin(
   local: 'merge' | 'replace',
   name: string,
 ) {
+  // Sync was just turned off here (Join again): its last run must be over before this family's settings exist.
+  await syncSettled();
   const session = new SyncSession(server, deviceId, deviceIdentity());
   const { familyId } = await session.login();
   const { entries } = await session.log();

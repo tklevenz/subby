@@ -64,7 +64,7 @@ export async function setUpBackgroundSync() {
 
   const { push = false } = await checkServer(settings.server);
   // Push on means the server can wake this phone: it sends pushes and kept this phone's token (below).
-  if (!push && settings.push) await saveSync({ push: false });
+  if (!push && settings.push) await saveSync({ push: false }, settings.familyId);
   if (!push || !Notifications) return;
   if (!(await TaskManager.isTaskRegisteredAsync(PUSH_TASK))) await Notifications.registerTaskAsync(PUSH_TASK);
 
@@ -76,7 +76,7 @@ export async function setUpBackgroundSync() {
   } catch {
     // No token (a build without google-services.json, no Play services): the server can't wake this phone, so the
     // medication reminders say to check the app first. A token registered before stays (this may be a hiccup).
-    if (settings.push && !settings.pushToken) await saveSync({ push: false });
+    if (settings.push && !settings.pushToken) await saveSync({ push: false }, settings.familyId);
     return;
   }
   if (token === settings.pushToken && settings.push) return;
@@ -85,7 +85,7 @@ export async function setUpBackgroundSync() {
     token,
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
   });
-  await saveSync({ push: kept, pushToken: kept ? token : undefined });
+  await saveSync({ push: kept, pushToken: kept ? token : undefined }, settings.familyId);
 }
 
 /** Turning sync off: nothing left to do in the background. */
