@@ -13,6 +13,8 @@ paths:
 
 Server side: `server.md`. `apps/server/test/client.ts` is a full simulated app and the reference for the mobile engine.
 
+`apps/mobile/features/sync/sync.e2e.test.ts` runs the app's real sync code (engine, pairing, apply, photos, keystore, stores on the in-memory database) against the real server on a throwaway database, with a `TestClient` as the other phone. Its tests run in order, as one family's story. A change to how the app syncs gets a step there; each rule it checks was confirmed by breaking it (LWW on pull, settling only unchanged rows, read-only pulls, merge-join, `heal`'s grants and rotation).
+
 ## Trust model: what every change must keep
 The server is untrusted. Phones believe only what the signed device log and their own keys prove; a server may drop, replay or invent anything it stores, and must never be able to make a phone accept, lose or reveal data.
 - **Device log** (`deviceLog`, `subby/devicelog/v1`): signed, hash-chained membership plus every key epoch's commitment (`keyHash = epochKeyHash(epoch, key)`). Every client verifies it.

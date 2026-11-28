@@ -49,6 +49,6 @@ Dark only for launch, but built for themes.
 - `pnpm coverage` (v8, every source file counted; HTML in each package's `coverage/`). The app's run leaves out `strings.test.ts` and `palette.test.ts`: their `?raw` source imports would make every file look loaded and hide the untested ones.
 - `pnpm run dev` starts the app (dev build); `pnpm --filter @subby/mobile dev:go` for Expo Go.
 - Shared and mobile tests run with `TZ=Europe/Berlin`, so DST cases cross real clock changes on any machine.
-- Server e2e tests need the dev Postgres (`cd apps/server && pnpm db:up`, port 54329); without it they're skipped with a warning.
+- Server e2e tests need the dev Postgres (`cd apps/server && pnpm db:up`, port 54329); without it they're skipped with a warning. So does the app's `features/sync/sync.e2e.test.ts` (the real sync code against the real server, started by `apps/server/test/serveForApp.ts`).
 - Mobile schema change: edit `apps/mobile/db/schema.ts`, then `cd apps/mobile && npx drizzle-kit generate --name <change>`; commit `db/migrations/*`, never edit an applied migration. Server: edit `src/db/schema.ts`, then `pnpm db:generate`.
 - Re-run `node scripts/licenses.mjs` (in `apps/mobile`) when dependencies change, before a store build.
