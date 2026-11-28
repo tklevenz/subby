@@ -1,0 +1,222 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PRODUCTS, type EntitlementResponse, type SyncAccess } from '@subby/shared/sync';
+
+// React Native's build flag, read by api.ts when it loads.
+vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
+const appState = vi.hoisted(() => ({ currentState: 'active' }));
+vi.mock('react-native', () => ({ AppState: appState, Platform: { OS: 'android' } }));
+vi.mock('expo/fetch', () => ({ fetch: globalThis.fetch }));
+vi.mock('expo-constants', () => ({ default: { executionEnvironment: 'bare' }, ExecutionEnvironment: { StoreClient: 'storeClient' } }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'r4nd0m' }));
+const server = vi.hoisted(() => ({ testPurchases: false }));
+vi.mock('./api', async (importActual) => ({
+  ...(await importActual<typeof import('./api')>()),
+  checkServer: async () => ({ testPurchases: server.testPurchases }),
+}));
+// The phone's store (Play / App Store), as `store.ts` presents it.
+const store = vi.hoisted(() => ({
+  storePrices: vi.fn(async () => ({ unlock: '€6,99', slot: '€4,99' })),
+  purchase: vi.fn(async (kind: string, _deviceId: string) => ({ productId: kind, purchaseToken: `bought-${kind}` })),
+  finish: vi.fn(async (_p: object, _kind: string) => {}),
+  ownedUnlock: vi.fn(async (_opts?: object) => ({ productId: 'sync_unlock', purchaseToken: 'owned' }) as object | undefined),
+  unsentPurchases: vi.fn(async (_deviceId: string) => [] as { purchase: object; kind: string }[]),
+  storeName: () => 'google',
+}));
+vi.mock('./store', async (importActual) => ({ ...(await importActual<typeof import('./store')>()), ...store }));
+
+const { SyncHttpError, OFFICIAL_SERVER } = await import('./api');
+const { AlreadyOwned, PurchasePending } = await import('./store');
+const access = await import('./access');
+const { useAccessStore } = access;
+
+const entitlement = (a: SyncAccess, extra: Partial<EntitlementResponse> = {}): EntitlementResponse => ({
+  access: a, trialEndsAt: null, graceEndsAt: null, slots: 0, freeSlots: 0, devices: [], photoBytes: 0, photoLimit: null, ...extra,
+});
+
+type Handler = (method: string, path: string, body?: Record<string, unknown>) => unknown;
+/** A signed-in session with a server answering through `handler` (throw a SyncHttpError to refuse). */
+function session(handler: Handler, url = OFFICIAL_SERVER) {
+  const request = vi.fn(async (method: string, path: string, body?: Record<string, unknown>) => handler(method, path, body));
+  return { server: url, deviceId: 'dev-1', request } as unknown as import('./api').SyncSession & { request: typeof request };
+}
+/** A server where this phone has `a`, and that takes every purchase as an unlock. */
+const hosted = (a: SyncAccess, url = OFFICIAL_SERVER) =>
+  session((method, path) => {
+    if (path === '/v1/entitlement') return entitlement(a);
+    if (method === 'POST' && path.startsWith('/v1/purchases')) return entitlement('unlock');
+    throw new SyncHttpError(404, 'Not found');
+  }, url);
+const purchases = (api: ReturnType<typeof session>) => api.request.mock.calls.filter(([m, p]) => m === 'POST' && p === '/v1/purchases').map(([, , body]) => body);
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  appState.currentState = 'active';
+  server.testPurchases = false;
+  useAccessStore.setState({ entitlement: null, testPurchases: false, pretend: null, testTokens: [], prices: null });
+});
+
+describe('canWrite', () => {
+  it('lets a phone push unless the server says read-only (unknown counts as yes)', () => {
+    expect(access.canWrite()).toBe(true);
+    useAccessStore.setState({ entitlement: entitlement('readOnly') });
+    expect(access.canWrite()).toBe(false);
+    useAccessStore.setState({ entitlement: entitlement('grace') });
+    expect(access.canWrite()).toBe(true);
+  });
+});
+
+describe('refreshEntitlement', () => {
+  it('takes an older server without payments as free', async () => {
+    await access.refreshEntitlement(session(() => { throw new SyncHttpError(404, 'Not found'); }));
+    expect(useAccessStore.getState().entitlement?.access).toBe('free');
+    await expect(access.refreshEntitlement(session(() => { throw new SyncHttpError(500, 'down'); }))).rejects.toThrow('down');
+  });
+
+  it('asks no store on a free (self-hosted) server', async () => {
+    await access.refreshEntitlement(hosted('free', 'https://sync.example.org'));
+    expect(store.storePrices).not.toHaveBeenCalled();
+  });
+
+  it("never shows another server the phone's store purchases", async () => {
+    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'secret-token' }, kind: 'unlock' }]);
+    const other = hosted('trial', 'https://sync.example.org');
+    await access.refreshEntitlement(other);
+    await flush();
+    expect(store.unsentPurchases).not.toHaveBeenCalled();
+    expect(purchases(other)).toEqual([]);
+    expect(useAccessStore.getState().prices).toEqual({}); // nothing to buy there
+    useAccessStore.setState({ prices: { unlock: '€6,99' } });
+    await expect(access.buy(other, 'unlock')).rejects.toThrow();
+    expect(store.purchase).not.toHaveBeenCalled();
+  });
+
+  it('on the official server: reads the prices once and sends purchases that never arrived (in the foreground)', async () => {
+    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'paid-offline' }, kind: 'unlock' }]);
+    const api = hosted('readOnly');
+    appState.currentState = 'background';
+    await access.refreshEntitlement(api);
+    await vi.waitFor(() => expect(useAccessStore.getState().prices).toEqual({ unlock: '€6,99', slot: '€4,99' }));
+    expect(purchases(api)).toEqual([]);
+
+    appState.currentState = 'active';
+    await access.refreshEntitlement(api);
+    await vi.waitFor(() => expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.unlock, token: 'paid-offline' }]));
+    expect(store.storePrices).toHaveBeenCalledTimes(1);
+    expect(store.finish).toHaveBeenCalled();
+    store.unsentPurchases.mockResolvedValue([]);
+  });
+
+  it('buys through the test store when the server offers it', async () => {
+    server.testPurchases = true;
+    const api = hosted('trial', 'https://test.example.org');
+    await access.refreshEntitlement(api);
+    expect(useAccessStore.getState().testPurchases).toBe(true);
+    expect(access.canBuy()).toBe(true);
+    await access.buy(api, 'unlock');
+    expect(purchases(api)).toEqual([{ store: 'test', product: PRODUCTS.unlock, token: 'test-r4nd0m' }]);
+    expect(store.purchase).not.toHaveBeenCalled();
+    await access.restore(api, { move: true });
+    expect(purchases(api).at(-1)).toEqual({ store: 'test', product: PRODUCTS.unlock, token: 'test-r4nd0m', move: true });
+    await access.refundLastTest(api);
+    expect(api.request).toHaveBeenLastCalledWith('POST', '/v1/purchases/test/refund', { token: 'test-r4nd0m' });
+    expect(useAccessStore.getState().testTokens).toEqual([]);
+    await expect(access.refundLastTest(api)).rejects.toThrow();
+  });
+});
+
+describe('buy', () => {
+  beforeEach(() => useAccessStore.setState({ prices: { unlock: '€6,99', slot: '€4,99' } }));
+
+  it('buys in the store, hands the purchase to the server, then finishes it', async () => {
+    const api = hosted('readOnly');
+    expect(await access.buy(api, 'slot')).toMatchObject({ access: 'unlock' });
+    expect(store.purchase).toHaveBeenCalledWith('slot', 'dev-1');
+    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.slot, token: 'bought-slot' }]);
+    expect(store.finish).toHaveBeenCalledWith({ productId: 'slot', purchaseToken: 'bought-slot' }, 'slot');
+    expect(useAccessStore.getState().entitlement?.access).toBe('unlock');
+  });
+
+  it('moves an unlock the account already owns instead of buying it again', async () => {
+    store.purchase.mockRejectedValueOnce(new AlreadyOwned());
+    const api = hosted('readOnly');
+    await access.buy(api, 'unlock');
+    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.unlock, token: 'owned' }]);
+  });
+
+  it("says so when the unlock is in use on another phone, and doesn't move it", async () => {
+    const api = session((m, p) => {
+      if (m === 'POST' && p === '/v1/purchases') throw new SyncHttpError(409, 'In use', { unlockInUse: true, deviceId: 'partner-phone' });
+    });
+    const error = await access.restore(api).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(access.UnlockInUse);
+    expect((error as InstanceType<typeof access.UnlockInUse>).deviceId).toBe('partner-phone');
+    // The server has it, so the store can let it go.
+    expect(store.finish).toHaveBeenCalled();
+  });
+
+  it.each([
+    [new SyncHttpError(409, "The payment isn't through yet"), PurchasePending],
+    [new SyncHttpError(403, 'This purchase was refunded'), Error],
+    [new SyncHttpError(0, 'offline'), Error],
+    [new SyncHttpError(503, 'busy'), Error],
+  ])('explains a refused purchase (%s)', async (refusal, kind) => {
+    const api = session(() => { throw refusal; });
+    const error = await access.buy(api, 'unlock').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(kind);
+    expect((error as Error).message).not.toBe(refusal.message); // the app's own words
+    expect(store.finish).not.toHaveBeenCalled(); // not taken: sent again later
+  });
+
+  it('sends a purchase once even when a second run finds it unfinished meanwhile', async () => {
+    let answer: (e: EntitlementResponse) => void = () => {};
+    const api = session((m, p) => (m === 'POST' && p === '/v1/purchases' ? new Promise((r) => (answer = r)) : entitlement('readOnly')));
+    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'bought-unlock' }, kind: 'unlock' }]);
+    const buying = access.buy(api, 'unlock');
+    await vi.waitFor(() => expect(purchases(api)).toHaveLength(1));
+    // Closing the store's sheet starts a run, which finds the same purchase unfinished.
+    await access.refreshEntitlement(api);
+    await flush();
+    answer(entitlement('unlock'));
+    await buying;
+    expect(purchases(api)).toHaveLength(1);
+    store.unsentPurchases.mockResolvedValue([]);
+  });
+});
+
+describe('restoreQuietly', () => {
+  it('moves the account’s unlock here after joining, unless it’s in use elsewhere', async () => {
+    useAccessStore.setState({ entitlement: entitlement('trial'), prices: { unlock: '€6,99' } });
+    expect(await access.restoreQuietly(hosted('trial'))).toBe('moved');
+    expect(store.ownedUnlock).toHaveBeenCalledWith({ quiet: true });
+
+    useAccessStore.setState({ entitlement: entitlement('trial') }); // the move above unlocked this phone
+    const inUse = session(() => { throw new SyncHttpError(409, 'In use', { unlockInUse: true }); });
+    expect(await access.restoreQuietly(inUse)).toBeInstanceOf(access.UnlockInUse);
+    const offline = session(() => { throw new SyncHttpError(0, 'offline'); });
+    expect(await access.restoreQuietly(offline)).toBeNull();
+  });
+
+  it('leaves it alone in the background, with an unlock already, on a free server or without one owned', async () => {
+    useAccessStore.setState({ prices: { unlock: '€6,99' } });
+    for (const a of ['free', 'unlock'] as const) {
+      useAccessStore.setState({ entitlement: entitlement(a) });
+      expect(await access.restoreQuietly(hosted(a))).toBeNull();
+    }
+    useAccessStore.setState({ entitlement: entitlement('trial') });
+    appState.currentState = 'background';
+    expect(await access.restoreQuietly(hosted('trial'))).toBeNull();
+    appState.currentState = 'active';
+    store.ownedUnlock.mockResolvedValueOnce(undefined);
+    expect(await access.restoreQuietly(hosted('trial'))).toBeNull();
+    expect(store.purchase).not.toHaveBeenCalled();
+  });
+});
+
+describe('forgetAccess', () => {
+  it('forgets the access and test purchases when sync is turned off', () => {
+    useAccessStore.setState({ entitlement: entitlement('unlock'), testPurchases: true, testTokens: [{ kind: 'unlock', token: 't' }] });
+    access.forgetAccess();
+    expect(useAccessStore.getState()).toMatchObject({ entitlement: null, testPurchases: false, testTokens: [] });
+  });
+});
