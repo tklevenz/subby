@@ -46,6 +46,7 @@ Dark only for launch, but built for themes.
 
 ## Commands
 - `pnpm test` / `pnpm typecheck` from the root (turbo). `pnpm lint` (flat config: hook rules, no-floating-promises; `void` for fire-and-forget).
+- `pnpm coverage` (v8, every source file counted; HTML in each package's `coverage/`). The app's run leaves out `strings.test.ts` and `palette.test.ts`: their `?raw` source imports would make every file look loaded and hide the untested ones.
 - `pnpm run dev` starts the app (dev build); `pnpm --filter @subby/mobile dev:go` for Expo Go.
 - Shared and mobile tests run with `TZ=Europe/Berlin`, so DST cases cross real clock changes on any machine.
 - Server e2e tests need the dev Postgres (`cd apps/server && pnpm db:up`, port 54329); without it they're skipped with a warning.

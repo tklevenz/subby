@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "clean": "rm -rf node_modules",
-    "test": "TZ=Europe/Berlin vitest run"
+    "test": "TZ=Europe/Berlin vitest run",
+    "coverage": "TZ=Europe/Berlin vitest run --coverage"
   },
   "dependencies": {
     "@noble/ciphers": "^2.4.0",

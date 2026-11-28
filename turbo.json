@@ -27,6 +27,11 @@
       "dependsOn": [
         "^test"
       ]
+    },
+    "coverage": {
+      "outputs": [
+        "coverage/**"
+      ]
     }
   }
 }

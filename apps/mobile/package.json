@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf .expo node_modules",
-    "test": "TZ=Europe/Berlin vitest run"
+    "test": "TZ=Europe/Berlin vitest run",
+    "coverage": "TZ=Europe/Berlin vitest run --coverage --exclude features/strings.test.ts --exclude theme/palette.test.ts"
   },
   "dependencies": {
     "@expo-google-fonts/fredoka": "^0.4.1",

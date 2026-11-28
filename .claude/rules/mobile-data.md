@@ -28,6 +28,7 @@ paths:
 - Note photos are deleted from disk when their entry is deleted or the photo is replaced (`features/photos.ts`).
 - `queries.ts`: `fetchLogs(childId, {from, to, types, where})` reads SQLite directly; `useLogQuery` re-reads on every `revision`. Use these for anything beyond the store's 30-day window: History, Trends, Growth, Solids, Export, and all-time lookups such as allergens in `FoodPicker` and milestones done. `HAS_FOODS` filters feeds that have foods.
 - `useChildStore` (`deleteChild` turns the child's logs into scrubbed tombstones (`{type}` payload) so deletes reach other phones, deletes its reminders and photos, and leaves a scrubbed tombstone row), `useSettingsStore` (units, clock, activeChildId…; `set` updates memory before the DB write, so back-to-back read-modify-writes like `saveSync` don't lose each other's changes, and `null` deletes the row because `value` is NOT NULL), `useActiveChild`.
+- **Tests with the database:** `vi.mock('../db/client', async () => (await import('../test/memoryDb')).memoryDb())`, then `clearDb(db)` in `beforeEach`. It's Node's built-in SQLite behind Drizzle's synchronous driver (so `db.transaction(tx => … .run())` works as on the phone), built by the real migrations. Mock `features/photos` (`deletePhoto`) in store tests.
 - `store/timeHelpers.ts`: `useNow`, `useFormatTime`, `formatDayLabel`, ISO date helpers; re-exports the shared formatters.
 
 ## Photos (`features/photos.ts`)

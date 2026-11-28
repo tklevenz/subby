@@ -32,3 +32,6 @@ apps/server/secrets/
 
 # OS / Editor
 .DS_Store
+
+# Test coverage reports (pnpm coverage)
+coverage/

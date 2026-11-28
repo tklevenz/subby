@@ -12,6 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "coverage": "vitest run --coverage",
     "clean": "rm -rf node_modules dist",
     "smoke": "tsx test/smoke.ts",
     "runtime-lock": "node scripts/runtime-deps.mjs"
