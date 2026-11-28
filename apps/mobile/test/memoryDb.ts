@@ -6,6 +6,7 @@
 //
 // and `clearDb()` (from the mocked module's `db`) between tests.
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTableRelationsHelpers, extractTablesRelationalConfig, sql } from 'drizzle-orm';
 import { BetterSQLiteSession } from 'drizzle-orm/better-sqlite3/session';
@@ -63,7 +64,8 @@ export function memoryDb() {
   // The shim covers what the driver uses, not all of better-sqlite3.
   const session = new BetterSQLiteSession(asBetterSqlite(sqlite) as any, dialect, relational, {});
   const db = new BaseSQLiteDatabase('sync', dialect, session, relational);
-  const migrationsFolder = fileURLToPath(new URL('../db/migrations', import.meta.url));
+  // A path, not `new URL(…)`: under happy-dom the global URL is the DOM's, which Node's file helpers refuse.
+  const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../db/migrations');
   dialect.migrate(readMigrationFiles({ migrationsFolder }), session);
   return { db, schema, sqlite, dbEncrypted: false, initDatabase: async () => {} };
 }

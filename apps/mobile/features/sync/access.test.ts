@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRODUCTS, type EntitlementResponse, type SyncAccess } from '@subby/shared/sync';
 
 // React Native's build flag, read by api.ts when it loads.
@@ -218,5 +220,46 @@ describe('forgetAccess', () => {
     useAccessStore.setState({ entitlement: entitlement('unlock'), testPurchases: true, testTokens: [{ kind: 'unlock', token: 't' }] });
     access.forgetAccess();
     expect(useAccessStore.getState()).toMatchObject({ entitlement: null, testPurchases: false, testTokens: [] });
+  });
+});
+
+describe('the hooks the screens use', () => {
+  afterEach(cleanup);
+
+  it('show the pretend access in dev tools, else the server’s', () => {
+    const { result } = renderHook(() => access.useAccess());
+    expect(result.current).toBeNull();
+    act(() => useAccessStore.setState({ entitlement: entitlement('trial') }));
+    expect(result.current).toBe('trial');
+    act(() => useAccessStore.setState({ pretend: 'readOnly' }));
+    expect(result.current).toBe('readOnly');
+  });
+
+  it('show dev tools only in dev builds or on a test-store server', () => {
+    const { result } = renderHook(() => access.useDevTools());
+    expect(result.current).toBe(false);
+    act(() => useAccessStore.setState({ testPurchases: true }));
+    expect(result.current).toBe(true);
+  });
+
+  it("show the store's price once it answers, never a guess, and whether buying works", async () => {
+    // A fresh app run: the store hasn't been asked for its prices yet (the tests above asked it).
+    vi.resetModules();
+    const fresh = await import('./access');
+    const state = fresh.useAccessStore;
+    const price = renderHook(() => fresh.useStorePrice('unlock'));
+    const can = renderHook(() => fresh.useCanBuy('slot'));
+    const unavailable = renderHook(() => fresh.useStoreUnavailable());
+    expect([price.result.current, can.result.current, unavailable.result.current]).toEqual([null, false, false]);
+    await waitFor(() => expect(price.result.current).toBe('€6,99'));
+    expect(can.result.current).toBe(true);
+    expect(store.storePrices).toHaveBeenCalledTimes(1);
+
+    // A build from outside a store: the store answers, without our products.
+    act(() => state.setState({ prices: {} }));
+    expect([price.result.current, can.result.current, unavailable.result.current]).toEqual([null, false, true]);
+    // The test store prices everything, and sells.
+    act(() => state.setState({ testPurchases: true }));
+    expect([price.result.current, can.result.current, unavailable.result.current]).toEqual(['€6.99', true, false]);
   });
 });
