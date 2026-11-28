@@ -77,7 +77,14 @@ describe('rate limits', () => {
       const device = request.headers['x-device'];
       if (typeof device === 'string') request.auth = { familyId: 'f', deviceId: device };
     });
-    installDeviceLimits(app);
+    // The clock stands still: 600 requests take long enough on a busy machine (CI, with the other packages' tests
+    // running alongside) for the bucket to refill one at 10 per second, and the 601st got through.
+    class Frozen extends RateLimiter {
+      override take(key: string, limit: Parameters<RateLimiter['take']>[1]) {
+        return super.take(key, limit, 0);
+      }
+    }
+    installDeviceLimits(app, new Frozen());
     app.get('/', async () => 'ok');
     const get = (device?: string) => app.inject({ url: '/', headers: { ...(device ? { 'x-device': device } : {}), 'x-forwarded-for': String(Math.random()) } });
     for (let i = 0; i < DEVICE_LIMIT.burst; i++) expect((await get('a')).statusCode).toBe(200);
