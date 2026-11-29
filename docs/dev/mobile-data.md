@@ -1,15 +1,3 @@
----
-paths:
-  - "apps/mobile/db/**"
-  - "apps/mobile/store/**"
-  - "apps/mobile/features/**"
-  - "apps/mobile/app/backup.tsx"
-  - "apps/mobile/app/import/**"
-  - "apps/mobile/app/reminders.tsx"
-  - "apps/mobile/app/_layout.tsx"
-  - "apps/mobile/index.ts"
----
-
 # Mobile: database, stores, features
 
 ## DB

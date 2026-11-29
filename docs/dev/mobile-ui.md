@@ -1,11 +1,3 @@
----
-paths:
-  - "apps/mobile/app/**"
-  - "apps/mobile/components/**"
-  - "apps/mobile/theme/**"
-  - "apps/mobile/assets/**"
----
-
 # Mobile: screens and components
 
 ## Theme

@@ -1,14 +1,3 @@
----
-paths:
-  - "packages/shared/src/crypto/**"
-  - "packages/shared/src/sync/**"
-  - "apps/mobile/features/sync/**"
-  - "apps/mobile/app/sync/**"
-  - "apps/mobile/components/{SyncAccess,ServerChoice,QrCode}.tsx"
-  - "apps/server/src/{families,keys,sync,auth,invites}/**"
-  - "apps/server/test/client.ts"
----
-
 # Sync and crypto (shared, app client)
 
 Server side: `server.md`. `apps/server/test/client.ts` is a full simulated app and the reference for the mobile engine.

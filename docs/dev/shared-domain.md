@@ -1,10 +1,3 @@
----
-paths:
-  - "packages/shared/src/domain/**"
-  - "packages/shared/src/schemas/**"
-  - "packages/shared/src/__tests__/**"
----
-
 # `packages/shared`: schemas and domain logic
 
 - `src/schemas/log.schema.ts`: `LogEntry` + discriminated `LogPayload` union (feed, diaper, sleep, pumping, growth, temperature, medication, potty, activity, milestone, note). Canonical units only: ml, g, cm, °C, seconds, epoch ms.

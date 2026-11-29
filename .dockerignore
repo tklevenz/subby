@@ -6,6 +6,7 @@
 **/.env
 **/.env.*
 !**/.env.example
+*.local.md
 apps/server/data
 # Keys (the FCM service account) are mounted at runtime, never built in.
 apps/server/secrets

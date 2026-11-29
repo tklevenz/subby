@@ -162,4 +162,4 @@ doesn't load is reported in the log (`iOS push (APNS_KEY) is off: …`), and the
 
 ## Development
 
-See the repository's `CLAUDE.md`: `pnpm db:up` (Postgres on port 54329), `pnpm serve:dev`, `pnpm test`.
+See the repository's `AGENTS.md`: `pnpm db:up` (Postgres on port 54329), `pnpm serve:dev`, `pnpm test`.

@@ -5,7 +5,7 @@ description: Make a store release of the Subby app - version bump, preflight che
 
 # Store release
 
-The user uploads and submits in Play Console and App Store Connect; Claude never does (no console access). Claude prepares, builds, checks the artifact and says where it is. Local device builds are the `native-build` skill.
+The user uploads and submits in Play Console and App Store Connect; the agent never does (no console access). The agent prepares, builds, checks the artifact and says where it is. Local device builds are the `native-build` skill.
 
 ## 1. Preflight
 Stop and tell the user if any of these fails.

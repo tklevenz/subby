@@ -35,3 +35,6 @@ apps/server/secrets/
 
 # Test coverage reports (pnpm coverage)
 coverage/
+
+# Agent session handover (the handover skill)
+HANDOVER.local.md

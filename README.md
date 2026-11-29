@@ -26,12 +26,12 @@ Needs Node.js 24 and pnpm 10.
 pnpm install
 pnpm test        # every package
 pnpm typecheck
-pnpm run dev     # the app (Subby dev build); see CLAUDE.md for native builds
+pnpm run dev     # the app (Subby dev build); native builds: .agents/skills/native-build/SKILL.md
 ```
 
 The server's end-to-end tests need the dev database: `pnpm --filter @subby/server db:up`.
 
-`CLAUDE.md` is the detailed map of the code (architecture, conventions, how sync and encryption work). `PROJECT.md` has the product plan, and `LAUNCH.md` the work left before the first release.
+`AGENTS.md` and `docs/dev/` are the detailed map of the code (architecture, conventions, how sync and encryption work), written for people and coding agents alike; procedures are in `.agents/skills/`. `PROJECT.md` has the product plan, and `LAUNCH.md` the work left before the first release.
 
 ## Contributing
 

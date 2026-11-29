@@ -1,8 +1,3 @@
----
-paths:
-  - "apps/server/**"
----
-
 # `apps/server` (`@subby/server`, Subby Sync; AGPL-3.0, everything else is MIT)
 
 A zero-knowledge sync relay: NestJS 12 on Fastify 5, PostgreSQL via Drizzle (`drizzle-orm/postgres-js`). It stores only ids, public keys, signatures, versions and ciphertext. The HTTP contract is `packages/shared/src/sync/protocol.ts` (`sync.md`), validated with `parse()` (`common/validate.ts`). Ops: the `server-ops` skill.
