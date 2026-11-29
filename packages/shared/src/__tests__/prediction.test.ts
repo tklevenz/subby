@@ -117,7 +117,23 @@ describe('predictNextSleep', () => {
   it('is null while asleep, after a night waking, or without a recent wake-up', () => {
     expect(predictNextSleep([...week(7), entry({ type: 'sleep', nap: true }, at(0, 9), null)], child, at(0, 10))).toBeNull();
     expect(predictNextSleep([entry({ type: 'sleep', nap: false }, at(-1, 20), at(0, 2))], child, at(0, 2, 10))).toBeNull();
-    expect(predictNextSleep(week(7), child, at(0, 20))).toBeNull();
+    expect(predictNextSleep(week(7), child, at(0, 22))).toBeNull();
+    expect(predictNextSleep(week(7), child, at(1, 7))).toBeNull();
+  });
+
+  it('still predicts bedtime over 12 h after the wake-up, until bedtime has passed', () => {
+    // Up at 07:00, no nap logged: at 19:10 bedtime (19:30) is still ahead.
+    expect(predictNextSleep(week(7), child, at(0, 19, 10))).toMatchObject({ kind: 'bedtime', earliest: at(0, 19), latest: at(0, 20) });
+    // A toddler up at 06:30 with a 20:30 bedtime and the day's nap skipped.
+    const toddler = { birthDate: '2024-06-01' };
+    const days = [];
+    for (let d = -7; d < 0; d++) {
+      days.push(entry({ type: 'sleep', nap: false }, at(d - 1, 20, 30), at(d, 6, 30)));
+      days.push(entry({ type: 'sleep', nap: true }, at(d, 12, 45), at(d, 14)));
+    }
+    days.push(entry({ type: 'sleep', nap: false }, at(-1, 20, 30), at(0, 6, 30)));
+    expect(predictNextSleep(days, toddler, at(0, 18, 37))).toMatchObject({ kind: 'bedtime', earliest: at(0, 20), latest: at(0, 21) });
+    expect(predictNextSleep(days, toddler, at(0, 22, 45))).toBeNull();
   });
 });
 

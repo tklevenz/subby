@@ -290,7 +290,7 @@ export function predictNextSleep(
   const sleeps = logs.filter(isSleep);
   if (sleeps.some((s) => s.endedAt === null)) return null;
   const last = completedSleeps(sleeps).at(-1);
-  if (!last || now - last.endedAt! > 12 * H) return null;
+  if (!last) return null;
 
   const norms = ageNorms(growthAgeMonths(child, now));
   const habits = sleepHabits(sleeps, now);
@@ -313,6 +313,9 @@ export function predictNextSleep(
   const napStart = wakeAt + nap.center * MIN;
   const bedClock = planBedtime(habits, norms);
   const bedtimeClock = bedClock !== null ? atClock(wakeAt, bedClock) : null;
+  // Without a recent wake-up (a night or naps went unlogged), nothing: over 12 h awake, unless the day's bedtime is
+  // still to come or only just passed (a toddler up at 06:30 with a 20:30 bedtime and the nap skipped or unlogged).
+  if (now - wakeAt > 12 * H && (bedtimeClock === null || now > bedtimeClock + 2 * H)) return null;
 
   const half = nap.personal ? RANGE_MIN : (norms.wakeMax - norms.wakeMin) / 2;
   const napMinutes = habits.napLengths.get(napIndex) ?? habits.napLength ?? norms.napLength;
