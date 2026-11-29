@@ -59,7 +59,7 @@ docker compose logs -f server
 
 Counters since the server started (requests per route and outcome, pushes, purchase checks; Prometheus text, no
 ids or IP addresses) are on port 8788 of the container's own loopback, so nothing outside the container reaches
-them. `?totals=1` adds totals from the database (families, phones by access, records, photos):
+them. `?totals=1` adds totals from the database (families by tier, devices by access, records, photos):
 
 ```sh
 docker compose exec server node -e "fetch('http://127.0.0.1:8788/metrics?totals=1').then(r => r.text()).then(console.log)"
@@ -121,16 +121,16 @@ With a prebuilt image on the server, `docker compose up -d` (without `--build`) 
 
 ## Admin (hosted)
 
-Gifted unlocks without a payment (our own family, support, press) are given from inside the container, never over HTTP:
+Backup or Family without a payment (our own family, support, press) is granted from inside the container, never over HTTP:
 
 ```sh
 docker compose exec server node dist/admin.js status <family-id>
-docker compose exec server node dist/admin.js grant-slots <family-id> 3
+docker compose exec server node dist/admin.js grant <family-id> family    # or backup
 docker compose exec server node dist/admin.js revoke-grants <family-id>
 docker compose exec server node dist/admin.js restored          # after restoring a backup (see above)
 ```
 
-A slot belongs to the family, so it covers its phones through reinstalls and re-joins. The family id is on the app's Sync screen. Phones see a change on their next sync.
+A grant belongs to the family, like a purchase, so it covers its devices through reinstalls and re-joins, and goes when the family is deleted. The family id is on the app's Sync screen. Devices see a change on their next sync.
 
 ## Configuration
 

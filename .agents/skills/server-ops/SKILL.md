@@ -1,6 +1,6 @@
 ---
 name: server-ops
-description: Operate the Subby Sync server - Docker image and self-hosting, the runtime lockfile, production backups and restore tests, monitoring, admin.js commands (grants, restored). Use when changing server dependencies, the Dockerfile or compose files, anything under apps/server/deploy, or when restoring, monitoring or granting slots on the production server.
+description: Operate the Subby Sync server - Docker image and self-hosting, the runtime lockfile, production backups and restore tests, monitoring, admin.js commands (grants, restored). Use when changing server dependencies, the Dockerfile or compose files, anything under apps/server/deploy, or when restoring, monitoring or granting Backup or Family on the production server.
 ---
 
 # Server operations
@@ -19,7 +19,7 @@ description: Operate the Subby Sync server - Docker image and self-hosting, the 
 
 ## Admin commands (`node dist/admin.js …` inside the container; `src/admin.ts`)
 - `restored`: run after restoring a backup (README "Restoring a backup"). Counts up every family's `restore_gen` and notes its seq, so phones resync.
-- `status | grant-slots <family> [n] | revoke-grants <family>`: slots with `store: 'grant'` and no buyer, for our own family, support and press. No HTTP endpoint.
+- `status <family> | grant <family> backup|family | revoke-grants <family>`: purchases with `store: 'grant'` and no buyer, for our own family, support and press. No HTTP endpoint.
 
 ## Production backups (`apps/server/deploy/production`, LAUNCH.md O2)
 - `backup.sh` (nightly systemd timer on the server) streams `pg_dump -Fc | age` to the `S3_BACKUP_BUCKET` (daily/weekly/monthly prefixes, deleted by the bucket's lifecycle after 8/36/95 days; the script never deletes); the server only has the age public key.
