@@ -6,9 +6,9 @@ import type { Purchase, PurchaseAndroid, PurchaseIOS } from 'expo-iap';
 import { optionalModule } from '../optionalModule';
 
 /**
- * Google Play and the App Store, through expo-iap (LAUNCH.md A3). The server checks every purchase with the store
- * and, on Google, acknowledges (unlock) or consumes (slot) it itself; StoreKit purchases are finished here, after
- * the server took them. Not in Expo Go. (Sideloaded and Xcode builds buy with test accounts: Play license testers,
+ * Google Play and the App Store, through expo-iap (LAUNCH.md A3, P4). Every product is non-consumable and unlocks the
+ * family it's sent from. The server checks each purchase with the store and, on Google, acknowledges it itself;
+ * StoreKit purchases are finished here, after the server took them. Not in Expo Go. (Sideloaded and Xcode builds buy with test accounts: Play license testers,
  * App Store sandbox.)
  */
 let module: typeof ExpoIap | null | undefined;
@@ -26,7 +26,7 @@ export class PurchasePending extends Error {
   }
 }
 
-/** The account already has this phone's unlock (bought before, or on another phone): restore it instead. */
+/** The account already has this product (bought before, in this family or another): restore it instead. */
 export class AlreadyOwned extends Error {}
 
 let connecting: Promise<boolean> | null = null;
@@ -55,8 +55,8 @@ export async function storePrices(): Promise<Partial<Record<ProductKind, string>
 
 /**
  * Opens the store's purchase sheet for `kind` and waits for the outcome. The device id goes into the purchase
- * (Google's obfuscated account id, Apple's app account token: both take a UUID), so the server can tell that a
- * gifted slot was bought on this phone.
+ * (Google's obfuscated account id, Apple's app account token: both take a UUID), so an unsent one is found again
+ * on the device that bought it (`unsentPurchases`).
  */
 export async function purchase(kind: ProductKind, deviceId: string): Promise<Purchase> {
   if (!(await connect())) throw new Error(t('access.storeUnavailable'));
@@ -91,49 +91,55 @@ export async function purchase(kind: ProductKind, deviceId: string): Promise<Pur
   });
 }
 
-/** After the server took it: StoreKit needs the transaction finished on the phone (Google's is done by the server). */
-export async function finish(p: Purchase, kind: ProductKind) {
-  if (Platform.OS === 'ios') await iap()!.finishTransaction({ purchase: p, isConsumable: kind === 'slot' });
+/** After the server took it: StoreKit needs the transaction finished on the device (Google's is done by the server). */
+export async function finish(p: Purchase) {
+  if (Platform.OS === 'ios') await iap()!.finishTransaction({ purchase: p, isConsumable: false });
 }
 
 /**
- * This store account's unlock, if it has one (for Restore). `quiet`: on iOS, without asking the store to sync
+ * This store account's purchases of our products (for Restore). `quiet`: on iOS, without asking the store to sync
  * first, which can ask for the Apple ID password (only for a check nobody asked for). Android always asks Play
  * first: without it, the quiet check after a rejoin found no unlock that Restore then found.
  */
-export async function ownedUnlock({ quiet = false } = {}): Promise<Purchase | undefined> {
+export async function ownedPurchases({ quiet = false } = {}): Promise<{ purchase: Purchase; kind: ProductKind }[]> {
   if (!(await connect())) throw new Error(t('access.storeUnavailable'));
   const m = iap()!;
   if (!quiet || Platform.OS === 'android') await m.restorePurchases().catch(() => {});
-  const owned = await m.getAvailablePurchases();
-  return owned.find((p) => p.productId === PRODUCTS.unlock && p.purchaseState === 'purchased' && p.purchaseToken);
+  const owned: { purchase: Purchase; kind: ProductKind }[] = [];
+  for (const p of await m.getAvailablePurchases()) {
+    const kind = productKind(p.productId);
+    if (kind && p.purchaseState === 'purchased' && p.purchaseToken) owned.push({ purchase: p, kind });
+  }
+  return owned;
 }
 
 /**
- * iOS: whether this Apple account's unlock was bought in Apple's sandbox (Xcode and TestFlight builds with a sandbox
+ * iOS: this Apple account's product bought in Apple's sandbox (Xcode and TestFlight builds with a sandbox
  * account), never in the App Store. Only then may the app offer Apple's refund sheet: refunds are for testing that
  * a refund reaches the server; real customers ask Apple. Reads StoreKit's local entitlements, no sign-in prompt.
  */
-export async function sandboxUnlock(): Promise<boolean> {
-  if (Platform.OS !== 'ios' || !(await connect())) return false;
+export async function sandboxPurchase(): Promise<ProductKind | null> {
+  if (Platform.OS !== 'ios' || !(await connect())) return null;
   const owned = (await iap()!.getAvailablePurchases()) as PurchaseIOS[];
-  return owned.some((p) => p.productId === PRODUCTS.unlock && p.environmentIOS?.toLowerCase() === 'sandbox');
+  const sandbox = owned.find((p) => productKind(p.productId) && p.environmentIOS?.toLowerCase() === 'sandbox');
+  return sandbox ? productKind(sandbox.productId) : null;
 }
 
-/** iOS sandbox only (see `sandboxUnlock`): Apple's refund sheet for this account's unlock. */
+/** iOS sandbox only (see `sandboxPurchase`): Apple's refund sheet for this account's purchase. */
 export async function requestSandboxRefund(): Promise<void> {
-  if (!(await sandboxUnlock())) throw new Error(t('access.storeUnavailable'));
-  await iap()!.beginRefundRequestIOS(PRODUCTS.unlock);
+  const kind = await sandboxPurchase();
+  if (!kind) throw new Error(t('access.storeUnavailable'));
+  await iap()!.beginRefundRequestIOS(PRODUCTS[kind]);
 }
 
 /**
  * Purchases that were paid but never reached the server (the app closed, or the network dropped, in between), so
  * each sync run sends them.
- * - Android: an unlock not yet acknowledged, or a slot bought on this phone and not yet consumed (Google refunds
- *   them after three days). An acknowledged unlock is left alone: sending it would move it here from whichever
- *   phone uses it now.
- * - iOS: StoreKit's unfinished transactions bought on this phone (its app account token). The queue belongs to
- *   the Apple account, so another phone's unfinished unlock stays with that phone.
+ * - Android: any not yet acknowledged (Google refunds them after three days): the server never took it, or its
+ *   finish failed. An acknowledged one is left alone: the server has it, and sending it from another family's
+ *   device would only ask to move it.
+ * - iOS: StoreKit's unfinished transactions bought on this device (its app account token). The queue belongs to
+ *   the Apple account, so another device's unfinished one stays with that device.
  */
 export async function unsentPurchases(deviceId: string): Promise<{ purchase: Purchase; kind: ProductKind }[]> {
   if (!(await connect())) return [];
@@ -147,9 +153,8 @@ export async function unsentPurchases(deviceId: string): Promise<{ purchase: Pur
   }
   const owned = await iap()!.getAvailablePurchases();
   for (const p of owned as PurchaseAndroid[]) {
-    if (p.purchaseState !== 'purchased' || !p.purchaseToken) continue;
-    if (p.productId === PRODUCTS.unlock && !p.isAcknowledgedAndroid) unsent.push({ purchase: p, kind: 'unlock' });
-    if (p.productId === PRODUCTS.slot && p.obfuscatedAccountIdAndroid === deviceId) unsent.push({ purchase: p, kind: 'slot' });
+    const kind = productKind(p.productId);
+    if (kind && p.purchaseState === 'purchased' && p.purchaseToken && !p.isAcknowledgedAndroid) unsent.push({ purchase: p, kind });
   }
   return unsent;
 }

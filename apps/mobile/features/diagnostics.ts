@@ -70,7 +70,7 @@ export async function diagnostics(now = Date.now()): Promise<string> {
       `Syncing since: ${when(s.sync.since, now)}`,
     );
     if (access) {
-      lines.push(`Access: ${access.access}, phones: ${access.devices.map((d) => d.access).join(', ')}`);
+      lines.push(`Access: ${access.access}, tier: ${access.tier}, limit: ${access.deviceLimit ?? 'none'}, devices: ${access.devices.map((d) => d.access).join(', ')}`);
       if (access.photoLimit) lines.push(`Photos on the server: ${Math.round(access.photoBytes / 1e6)} of ${Math.round(access.photoLimit / 1e6)} MB`);
     }
   }

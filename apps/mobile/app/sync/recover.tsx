@@ -8,6 +8,7 @@ import { isValidRecoveryWords, normalizeRecoveryWords } from '@subby/shared/cryp
 import { hasLocalData, recoverFamily, removeDevices } from '../../features/sync/family';
 import { defaultDeviceName, syncNow } from '../../features/sync/engine';
 import { useSyncStore } from '../../features/sync/state';
+import { useAccess } from '../../features/sync/access';
 import { Button, FieldLabel, SECRET_INPUT, TextField, ErrorText, Lead, Hint, LoaderBlock, ScreenTitle } from '../../components/ui';
 import { useServerChoice } from '../../components/ServerChoice';
 import { FailedStep, ReplaceOrMerge, SyncBusy } from '../../components/SyncSteps';
@@ -84,7 +85,7 @@ export default function RecoverScreen() {
 
       {step.kind === 'working' ? <SyncBusy label={t('recover.recovering')} /> : null}
 
-      {step.kind === 'lost' ? <LostPhones ids={step.ids} /> : null}
+      {step.kind === 'lost' ? <LostDevices ids={step.ids} /> : null}
 
       {step.kind === 'error' ? (
         <FailedStep title={t('recover.failed')} message={step.message} retryLabel={t('common.retry')} onRetry={() => setStep({ kind: 'enter' })} />
@@ -93,9 +94,13 @@ export default function RecoverScreen() {
   );
 }
 
-/** After a recovery: the family's other phones, all ticked for removal (untick one that's still in use). */
-function LostPhones({ ids }: { ids: string[] }) {
+/**
+ * After a recovery: the family's other devices, all ticked for removal (untick one that's still in use). A family at
+ * its device limit took this device one over: it only reads until a lost one is removed, so it says so.
+ */
+function LostDevices({ ids }: { ids: string[] }) {
   const names = useSettingsStore((s) => s.sync?.names ?? {});
+  const overLimit = useAccess() === 'readOnly';
   const [chosen, setChosen] = useState(() => new Set(ids));
   const { run, busy, error } = useAsyncAction();
   const toggle = (id: string) =>
@@ -139,6 +144,7 @@ function LostPhones({ ids }: { ids: string[] }) {
           </Pressable>
         ))}
       </View>
+      {overLimit ? <Hint className="ml-1 mt-3 leading-4">{t('recover.overLimit')}</Hint> : null}
       {error ? <ErrorText className="mt-3">{error}</ErrorText> : null}
       <Button
         label={chosen.size ? t('recover.removeN', { count: chosen.size }) : t('recover.removePhones')}

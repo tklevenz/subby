@@ -7,22 +7,20 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { GRACE_MS, type EntitlementResponse, type SyncAccess } from '@subby/shared/sync';
 import { Button, Card, Row, Segmented, SectionLabel, Hint, LinkButton } from './ui';
-import { UnlockInUse, buy, canBuy, refundLastTest, restore, restoreQuietly, useAccess, useAccessStore, useCanBuy, useDevTools, usePrice, useStoreUnavailable } from '../features/sync/access';
-import { PurchaseCancelled, PurchasePending, requestSandboxRefund, sandboxUnlock } from '../features/sync/store';
+import { PurchaseInUse, buy, refundLastTest, restore, restoreQuietly, useAccess, useAccessStore, useCanBuy, useDevTools, usePrice, useStoreUnavailable } from '../features/sync/access';
+import { PurchaseCancelled, PurchasePending, requestSandboxRefund, sandboxPurchase } from '../features/sync/store';
 import { syncNow } from '../features/sync/engine';
-import { removeDevice } from '../features/sync/family';
 import { sessionFor, useSyncStore } from '../features/sync/state';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useFormatTime, useNow, weekdayDate } from '../store/timeHelpers';
 
 
-/** A phone's access in the phone list (hosted only). */
+/** A device's access in the device list (hosted only). */
 export const accessLabel = (access: SyncAccess): string | undefined => (access === 'free' ? undefined : t(`access.${access}`));
 
 /** Runs a purchase-like call, then syncs, so what waited goes up right away. */
 function useStoreAction() {
   const { run: runAction, busy } = useAsyncAction();
-  const giftPrice = usePrice('slot');
   const run = (action: (api: ReturnType<typeof sessionFor>) => Promise<unknown>): Promise<unknown> => {
     const settings = useSettingsStore.getState().sync;
     if (!settings) return Promise.resolve(false);
@@ -33,7 +31,7 @@ function useStoreAction() {
       },
       (e) => {
         if (e instanceof PurchaseCancelled) return;
-        if (e instanceof UnlockInUse) askToMove(e, giftPrice, run);
+        if (e instanceof PurchaseInUse) askToMove(e, run);
         else if (e instanceof PurchasePending) Alert.alert(e.message);
         else Alert.alert(t('access.failed'), errorMessage(e));
       },
@@ -43,131 +41,78 @@ function useStoreAction() {
 }
 
 /**
- * The store account's unlock is used by another phone (a partner on the same Apple ID or Google account, or this
- * phone before a reinstall): move it only when asked, and offer a gift for this phone instead when it would get it.
+ * The store account's purchase unlocks another family (an earlier one, or a partner's on a shared account): move it
+ * only when asked. Within a month of its last move it can't move: say when it can.
  */
-function askToMove(
-  e: UnlockInUse,
-  giftPrice: string | null,
-  run: (action: (api: ReturnType<typeof sessionFor>) => Promise<unknown>) => Promise<unknown>,
-  onCancel?: () => void,
-) {
-  const name = e.deviceId ? useSettingsStore.getState().sync?.names?.[e.deviceId] : undefined;
-  const gift = canBuy('slot') && nextGiftIsMine();
-  const text = (name ? t('access.inUseNamed', { name }) : t('access.inUseOther')) + (gift ? t('access.inUseGift') : '');
+function askToMove(e: PurchaseInUse, run: (action: (api: ReturnType<typeof sessionFor>) => Promise<unknown>) => Promise<unknown>, onCancel?: () => void) {
+  if (e.movableAt) {
+    Alert.alert(t('access.inUseTitle'), t('access.inUseTooSoon', { date: weekdayDate(e.movableAt, Date.now()) }), [{ text: t('common.ok'), onPress: onCancel }]);
+    return;
+  }
   Alert.alert(
     t('access.inUseTitle'),
-    text,
+    t('access.inUseText'),
     [
       { text: t('common.cancel'), style: 'cancel', onPress: onCancel },
-      ...(gift ? [{ text: giftPrice ? t('access.inUseGiftButton', { price: giftPrice }) : t('access.inUseGiftButtonNoPrice'), onPress: () => void run((api) => buy(api, 'slot')) }] : []),
-      {
-        text: t('access.inUseMove'),
-        style: 'destructive' as const,
-        onPress: () =>
-          void run(async (api) => {
-            await restore(api, { move: true });
-            if (e.deviceId) askToRemoveOld(e.deviceId, name ?? t('syncScreen.phone'));
-          }),
-      },
+      { text: t('access.inUseMove'), style: 'destructive', onPress: () => void run((api) => restore(api, { move: true })) },
     ],
     { cancelable: true, onDismiss: onCancel },
   );
-}
-
-/**
- * The unlock moved here from a phone in this family. Often that's this phone before a reset or reinstall, which
- * joined again as a new phone: its old entry stays in the list until removed, and gifts go to it first.
- */
-function askToRemoveOld(deviceId: string, name: string) {
-  Alert.alert(t('access.oldPhoneTitle', { name }), t('access.oldPhoneText'), [
-    { text: t('access.oldPhoneKeep'), style: 'cancel' },
-    {
-      text: t('syncScreen.remove'),
-      style: 'destructive',
-      onPress: () => void removeDevice(deviceId).catch((err: unknown) => Alert.alert(t('syncScreen.removeFailed'), errorMessage(err))),
-    },
-  ]);
 }
 
 /** The Sync screen checks the store account once per app run (`useOfferRestore`). */
 let offeredThisRun = false;
 
 /**
- * Opening the Sync screen on a phone without an unlock: the store account's unlock moves here by itself when no
- * other phone holds it, so nobody has to find "Restore a purchase". Held by another phone: the move is offered
- * (never done silently: it may be a partner's phone on the same account), once per holder.
+ * Opening the Sync screen in a family without Family: the store account's purchase unlocks it by itself when no
+ * other family has it, so nobody has to find "Restore a purchase". Tied to another family: the move is offered
+ * (never done silently: it may be a partner's family on a shared account), once.
  */
 function useOfferRestore(offerable: boolean, run: (action: (api: ReturnType<typeof sessionFor>) => Promise<unknown>) => Promise<unknown>) {
-  const giftPrice = usePrice('slot');
   React.useEffect(() => {
     const settings = useSettingsStore.getState().sync;
     if (!offerable || offeredThisRun || !settings) return;
     offeredThisRun = true;
     void restoreQuietly(sessionFor(settings)).then((outcome) => {
-      if (outcome === 'moved') return void syncNow().catch(() => {});
-      if (!(outcome instanceof UnlockInUse)) return;
-      const holder = outcome.deviceId ?? 'other';
+      if (outcome === 'restored') return void syncNow().catch(() => {});
+      if (!(outcome instanceof PurchaseInUse)) return;
       const { unlockOfferDeclined, set } = useSettingsStore.getState();
-      if (unlockOfferDeclined === holder) return;
-      askToMove(outcome, giftPrice, run, () => void set('unlockOfferDeclined', holder));
+      if (unlockOfferDeclined === settings.familyId) return;
+      askToMove(outcome, run, () => void set('unlockOfferDeclined', settings.familyId));
     });
-    // `run` and the price change every render; the check runs once, when it becomes possible.
+    // `run` changes every render; the check runs once, when it becomes possible.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offerable]);
 }
 
 /**
- * This phone joined after the family's trial had ended: it never had a trial, so it isn't told its trial is over.
- * Its grace counts from joining then (`graceEndsAt` = joined + 48 h, later than the trial's end + 48 h).
+ * The grace this device is in came from a refund or a purchase moving away, not from the trial's end (its 48 hours
+ * started after the trial's).
  */
-const joinedAfterTrial = (e: EntitlementResponse | null) =>
-  e?.trialEndsAt != null && e.graceEndsAt != null && e.graceEndsAt - GRACE_MS > e.trialEndsAt;
-
-const hasUnlock = (access: SyncAccess) => access === 'unlock' || access === 'slot';
+const limitLowered = (e: EntitlementResponse | null) =>
+  e?.trialEndsAt != null && e.graceEndsAt != null && e.graceEndsAt - GRACE_MS > e.trialEndsAt + MINUTE_MS;
 
 /**
- * Add a phone, under the QR code (hosted): the trial starting with this phone, or after the trial, whether the new
- * phone is covered or what it'll need.
+ * Hosted, past the trial: the family has as many devices as its purchases allow, so Add a device is off. Not before a
+ * second device ever joined: that one starts the trial.
  */
-export function AddPhoneNote() {
-  const entitlement = useAccessStore((s) => s.entitlement);
-  const now = useNow(MINUTE_MS);
-  if (!entitlement?.trialEndsAt) return null;
-  // The family's first second phone: the trial starts (over) when it joins.
-  if (entitlement.trialStartsOnJoin) return <Hint className="text-center">{t('add.startsTrial')}</Hint>;
-  if (now < entitlement.trialEndsAt) return null;
-  return <Hint className="text-center">{t(entitlement.freeSlots ? 'add.getsGift' : 'add.afterTrial')}</Hint>;
+export function familyIsFull(e: EntitlementResponse | null) {
+  return e?.deviceLimit != null && !e.trialStartsOnJoin && e.devices.length >= e.deviceLimit;
 }
 
-/**
- * Add a phone, once added (hosted, after the trial): gift it its unlock now. Only when the gift would reach it:
- * slots go to the phones without one in the order they joined, so not while an earlier phone (this one too) has none.
- * Gone once it's covered (a free slot waiting for it, or its slot shows in the entitlement).
- */
-export function GiftNewPhone({ deviceId }: { deviceId: string }) {
+/** Under a disabled Add a device: why, and what makes room. */
+export function FamilyFullNote() {
   const entitlement = useAccessStore((s) => s.entitlement);
-  const { busy, run } = useStoreAction();
-  const price = usePrice('slot');
-  const buyable = useCanBuy('slot');
-  const now = useNow(MINUTE_MS);
-  if (!entitlement?.trialEndsAt || entitlement.trialStartsOnJoin || now < entitlement.trialEndsAt || entitlement.freeSlots) return null;
-  const others = entitlement.devices.filter((d) => d.id !== deviceId);
-  const added = entitlement.devices.find((d) => d.id === deviceId);
-  if (others.some((d) => !hasUnlock(d.access)) || (added && hasUnlock(added.access))) return null;
-  return (
-    <>
-      <Hint className="mt-6 leading-4">{t('add.giftText')}</Hint>
-      <Button label={price ? t('access.giftButton', { price }) : t('access.giftButtonNoPrice')} variant="ghost" onPress={() => run((api) => buy(api, 'slot'))} disabled={busy || !buyable} />
-    </>
-  );
+  if (!familyIsFull(entitlement)) return null;
+  const key = entitlement!.tier === 'family' ? 'add.fullFamily' : entitlement!.tier === 'backup' ? 'add.fullBackup' : 'add.fullNone';
+  return <Hint className="ml-1 leading-4">{t(key, { limit: entitlement!.deviceLimit! })}</Hint>;
 }
 
-/** Whether a new gift would unlock this phone: slots go to the phones without one in the order they joined. */
-function nextGiftIsMine() {
-  const me = useSettingsStore.getState().sync?.deviceId;
-  const next = useAccessStore.getState().entitlement?.devices.find((d) => !hasUnlock(d.access));
-  return next !== undefined && next.id === me;
+/** Add a device, under the QR code (hosted): the trial starting with this device. */
+export function AddDeviceNote() {
+  const entitlement = useAccessStore((s) => s.entitlement);
+  if (!entitlement?.trialEndsAt || !entitlement.trialStartsOnJoin) return null;
+  return <Hint className="text-center">{t('add.startsTrial')}</Hint>;
 }
 
 /**
@@ -185,7 +130,6 @@ function useFormatUntil() {
   };
 }
 
-/** The Sync screen's card: this phone's trial, grace, unlock or gift, and what to do about it. Nothing on a self-hosted server. */
 /**
  * Hosted: the family's photos on the server against its allowance (2 GB, D2), with a note once it's nearly or
  * completely full (new photos then stay on the phones; entries still sync).
@@ -219,53 +163,97 @@ const formatBytes = (n: number) =>
 export function AccessCard() {
   const access = useAccess();
   const entitlement = useAccessStore((s) => s.entitlement);
+  const tier = useAccessStore((s) => s.entitlement?.tier ?? 'none');
+  const devices = useAccessStore((s) => s.entitlement?.devices.length ?? 0);
   const pending = useSyncStore((s) => s.pending);
   const formatUntil = useFormatUntil();
   const now = useNow(MINUTE_MS);
   const { busy, run } = useStoreAction();
   const [restoring, setRestoring] = React.useState(false);
-  const price = usePrice('unlock');
-  const buyable = useCanBuy('unlock');
+  const familyPrice = usePrice('family');
+  const backupPrice = usePrice('backup');
+  const upgradePrice = usePrice('upgrade');
+  const buyable = useCanBuy('family');
   const unavailable = useStoreUnavailable();
   const testStore = useAccessStore((s) => s.testPurchases);
-  const needsUnlock = access === 'trial' || access === 'grace' || access === 'readOnly';
-  useOfferRestore(needsUnlock && buyable, run);
+  useOfferRestore(access !== null && access !== 'free' && tier !== 'family' && buyable, run);
   if (!access || access === 'free') return null;
 
   // A few minutes' slack: `now` ticks once a minute and clocks differ, so a fresh 14-day trial doesn't read 15.
   const daysLeft = entitlement?.trialEndsAt ? Math.max(1, Math.ceil((entitlement.trialEndsAt - now - 5 * MINUTE_MS) / DAY_MS)) : null;
   const until = formatUntil(entitlement?.graceEndsAt ?? now, now);
-  const late = joinedAfterTrial(entitlement);
+  const lowered = limitLowered(entitlement);
   const copy: Record<Exclude<SyncAccess, 'free'>, { title: string; body: string; tone: 'calm' | 'warn' }> = {
     trial: {
       title: daysLeft ? t('access.trialLeft', { count: daysLeft }) : t('access.trialTitle'),
-      body: price ? t('access.trialBody', { price }) : t('access.trialBodyNoPrice'),
+      body:
+        tier === 'backup'
+          ? upgradePrice
+            ? t('access.trialBodyBackup', { price: upgradePrice })
+            : t('access.trialBodyBackupNoPrice')
+          : familyPrice
+            ? t('access.trialBody', { price: familyPrice })
+            : t('access.trialBodyNoPrice'),
       tone: 'calm',
     },
-    grace: late
-      ? { title: t('access.graceLateTitle', { until }), body: t('access.graceLateBody'), tone: 'warn' }
+    grace: lowered
+      ? { title: t('access.graceLoweredTitle', { until }), body: t('access.graceLoweredBody'), tone: 'warn' }
       : { title: t('access.graceTitle', { until }), body: t('access.graceBody'), tone: 'warn' },
     readOnly: {
       title: t('access.readOnlyTitle'),
       body: pending ? t('access.readOnlyBodyWaiting', { count: pending }) : t('access.readOnlyBody'),
       tone: 'warn',
     },
-    unlock: { title: t('access.unlockTitle'), body: t('access.unlockBody'), tone: 'calm' },
-    slot: { title: t('access.slotTitle'), body: t('access.slotBody'), tone: 'calm' },
+    paid:
+      tier === 'family'
+        ? { title: t('access.familyTitle'), body: t('access.familyBody'), tone: 'calm' }
+        : { title: t('access.backupTitle'), body: t('access.backupBody'), tone: 'calm' },
   };
   const { title, body, tone } = copy[access];
+  const urgent = access === 'grace' || access === 'readOnly';
   const restorePurchase = () => {
     setRestoring(true);
     void run((api) => restore(api)).finally(() => setRestoring(false));
   };
+  const tierLine =
+    tier === 'family'
+      ? t('access.tierFamily', { count: devices, limit: entitlement?.deviceLimit ?? 10 })
+      : tier === 'backup'
+        ? t('access.tierBackup')
+        : null;
 
   return (
     <View className={`rounded-2xl px-4 py-4 mt-6 border ${tone === 'warn' ? 'bg-amber/10 border-amber/40' : 'bg-surface border-line'}`}>
       <Text className="text-ink text-base font-semibold">{title}</Text>
+      {tierLine ? <Text className="text-ink-muted text-sm mt-0.5">{tierLine}</Text> : null}
       <Text className="text-ink-soft text-[15px] leading-[22px] mt-1">{body}</Text>
-      {needsUnlock ? (
+      {tier !== 'family' ? (
         <>
-          <Button label={price ? t('access.unlockButton', { price }) : t('access.unlockButtonNoPrice')} variant={access === 'trial' ? 'ghost' : 'primary'} onPress={() => run((api) => buy(api, 'unlock'))} disabled={busy || !buyable} />
+          {tier === 'backup' ? (
+            <Button
+              label={upgradePrice ? t('access.upgradeButton', { price: upgradePrice }) : t('access.upgradeButtonNoPrice')}
+              variant={urgent ? 'primary' : 'ghost'}
+              onPress={() => run((api) => buy(api, 'upgrade'))}
+              disabled={busy || !buyable}
+            />
+          ) : (
+            <>
+              <Button
+                label={familyPrice ? t('access.familyButton', { price: familyPrice }) : t('access.familyButtonNoPrice')}
+                variant={urgent ? 'primary' : 'ghost'}
+                onPress={() => run((api) => buy(api, 'family'))}
+                disabled={busy || !buyable}
+              />
+              {devices <= 1 ? (
+                <Button
+                  label={backupPrice ? t('access.backupButton', { price: backupPrice }) : t('access.backupButtonNoPrice')}
+                  variant="ghost"
+                  onPress={() => run((api) => buy(api, 'backup'))}
+                  disabled={busy || !buyable}
+                />
+              ) : null}
+            </>
+          )}
           <LinkButton label={t('access.restore')} onPress={restorePurchase} disabled={busy || !buyable} busy={busy && restoring} />
           {testStore || unavailable ? (
             <Text className="text-ink-faint text-xs text-center mt-2">{t(testStore ? 'access.testStore' : 'access.storeUnavailable')}</Text>
@@ -276,35 +264,11 @@ export function AccessCard() {
   );
 }
 
-/** Under the phone list: gifting an unlock to the next phone without one (slots go in the order phones joined). */
-export function GiftSlot() {
-  const access = useAccess();
-  const entitlement = useAccessStore((s) => s.entitlement);
-  const { busy, run } = useStoreAction();
-  const price = usePrice('slot');
-  const buyable = useCanBuy('slot');
-  if (!access || access === 'free' || !entitlement) return null;
-  const waiting = entitlement.devices.filter((d) => !hasUnlock(d.access)).length;
-  const free = entitlement.freeSlots;
-  return (
-    <>
-      <Hint className="ml-1 leading-4">
-        {free
-          ? t('access.unusedGifts', { count: free })
-          : waiting
-            ? t('access.giftWaiting')
-            : t('access.giftNext')}
-      </Hint>
-      <Button label={price ? t('access.giftButton', { price }) : t('access.giftButtonNoPrice')} variant="ghost" onPress={() => run((api) => buy(api, 'slot'))} disabled={busy || !buyable} />
-    </>
-  );
-}
-
-/** How long before the trial ends Home says so (on each phone without an unlock). */
+/** How long before the trial ends Home says so (on each device the family's purchases don't cover). */
 export const TRIAL_WARN_MS = 3 * DAY_MS;
 
 /**
- * The trial ends within `TRIAL_WARN_MS`. Not while the phone is alone: a second phone joining starts the trial
+ * The trial ends within `TRIAL_WARN_MS`. Not while the device is alone: a second device joining starts the trial
  * over, and until then there's nobody to share with.
  */
 function trialEndsSoon(e: EntitlementResponse | null, now: number) {
@@ -313,7 +277,7 @@ function trialEndsSoon(e: EntitlementResponse | null, now: number) {
   return 0 < left && left <= TRIAL_WARN_MS;
 }
 
-/** Home: shown only when what this phone logs isn't reaching the family (or soon won't: the trial ends in 3 days). */
+/** Home: shown only when what this device logs isn't reaching the family (or soon won't: the trial ends in 3 days). */
 export function AccessBanner() {
   const access = useAccess();
   const entitlement = useAccessStore((s) => s.entitlement);
@@ -325,7 +289,7 @@ export function AccessBanner() {
     ? t('access.bannerTrialEnds', { until: formatUntil(entitlement!.trialEndsAt!, now) })
     : access === 'readOnly'
       ? t('access.bannerReadOnly')
-      : t(joinedAfterTrial(entitlement) ? 'access.bannerGraceLate' : 'access.bannerGrace', { until: formatUntil(entitlement?.graceEndsAt ?? now, now) });
+      : t(limitLowered(entitlement) ? 'access.bannerGraceLowered' : 'access.bannerGrace', { until: formatUntil(entitlement?.graceEndsAt ?? now, now) });
   return (
     <Pressable onPress={() => router.push('/sync')} accessibilityRole="button" className="mx-4 mb-2 rounded-xl px-4 py-3 bg-amber/10 border border-amber/40">
       <Text className="text-ink text-sm leading-5">{text}</Text>
@@ -339,8 +303,8 @@ const DEV = {
   testStore: ' This server has the test store: buying here costs nothing.', // i18n-ignore
   refund: 'Refund the last test purchase', // i18n-ignore
   sandboxTitle: 'App Store sandbox', // i18n-ignore
-  sandboxRefund: 'Request a refund of the unlock', // i18n-ignore
-  sandboxHint: 'Apple decides the sandbox refund; the server should then lock this phone again.', // i18n-ignore
+  sandboxRefund: 'Request a refund of the purchase', // i18n-ignore
+  sandboxHint: 'Apple decides the sandbox refund; the server should then lower the family’s limit again.', // i18n-ignore
 };
 
 /** Dev builds and test-store servers: pretend to be in any state, and refund test purchases. */
@@ -358,8 +322,7 @@ export function AccessDevTools() {
     { value: 'trial', label: 'Trial' }, // i18n-ignore
     { value: 'grace', label: 'Grace' }, // i18n-ignore
     { value: 'readOnly', label: 'Locked' }, // i18n-ignore
-    { value: 'unlock', label: 'Own' }, // i18n-ignore
-    { value: 'slot', label: 'Gift' }, // i18n-ignore
+    { value: 'paid', label: 'Paid' }, // i18n-ignore
   ];
   return (
     <>
@@ -379,13 +342,13 @@ export function AccessDevTools() {
   );
 }
 
-/** iOS: whether this Apple account's unlock is a sandbox one (checked once per screen). */
+/** iOS: whether this Apple account has a sandbox purchase (checked once per screen). */
 function useSandboxUnlock() {
   const [sandbox, setSandbox] = React.useState(false);
   React.useEffect(() => {
     let live = true;
-    sandboxUnlock().then(
-      (s) => live && setSandbox(s),
+    sandboxPurchase().then(
+      (s) => live && setSandbox(s !== null),
       () => {},
     );
     return () => {
@@ -396,7 +359,7 @@ function useSandboxUnlock() {
 }
 
 /**
- * Apple's refund sheet, only for a sandbox unlock (Xcode and TestFlight builds), to test that a refund reaches the
+ * Apple's refund sheet, only for a sandbox purchase (Xcode and TestFlight builds), to test that a refund reaches the
  * server. Real customers ask Apple or Google; the app has no refund button for them.
  */
 function SandboxRefund({ busy, run }: ReturnType<typeof useStoreAction>) {

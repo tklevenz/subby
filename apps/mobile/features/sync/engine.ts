@@ -242,7 +242,7 @@ async function runOnce(): Promise<boolean> {
       await queueUnsyncedPhotos();
       await saveSync({ photosFamily: settings.familyId }, settings.familyId);
     }
-    // A phone without an unlock (hosted, after the trial) still pulls; its own changes wait, pending, until it's unlocked.
+    // A device over the family's limit (hosted, after the trial) still pulls; its own changes wait, pending, until there's room.
     await refreshEntitlement(api);
     // Just joined with its own data: take what the family already has before pushing the rest (see `merging`).
     let merged = false;
@@ -296,7 +296,7 @@ async function runOnce(): Promise<boolean> {
   }
 }
 
-/** Pushes; a 402 (the trial or grace just ended) only means this phone's changes wait for an unlock. */
+/** Pushes; a 402 (the trial or grace just ended) only means this device's changes wait for room. */
 async function pushUnlessLocked(api: SyncSession, settings: SyncSettings, keys: Keys) {
   try {
     return await pushAll(api, settings, keys);
@@ -624,14 +624,15 @@ function thisInstallTag(): string | null {
 }
 
 /**
- * This phone's entry from before a reset or reinstall (`formerSelves`) can never sync again: remove it, so it
- * doesn't hold this store account's unlock, wait for a gift or sit in the list. Then the unlock follows quietly.
+ * This device's entry from before a reset or reinstall (`formerSelves`) can never sync again: remove it, so it
+ * doesn't take a place within the family's device limit or sit in the list. Then the store account's purchase
+ * follows quietly, if this family doesn't have it yet.
  */
 async function removeFormerSelves(api: SyncSession, state: DeviceLogState, deviceId: string): Promise<boolean> {
   const former = formerSelves(state, deviceId, thisInstallTag(), syncSettings()?.tags ?? {});
   if (!former.length) return false;
   await removeDevices(former);
-  void restoreQuietly(api).then((outcome) => outcome === 'moved' && requestSync(0));
+  void restoreQuietly(api).then((outcome) => outcome === 'restored' && requestSync(0));
   return true;
 }
 

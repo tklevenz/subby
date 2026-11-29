@@ -12,7 +12,9 @@ import { useNow } from '../../store/timeHelpers';
 import { PeriscopeLoader } from '../../components/brand/loaders';
 import { usePoll } from '../../features/usePoll';
 import { ScreenScroll } from '../../components/ScreenScroll';
-import { AddPhoneNote, GiftNewPhone } from '../../components/SyncAccess';
+import { AddDeviceNote, AccessCard, FamilyFullNote, familyIsFull } from '../../components/SyncAccess';
+import { useAccessStore } from '../../features/sync/access';
+import { isHttpError } from '../../features/sync/api';
 
 type Claimant = NonNullable<InviteResponse['claimant']>;
 type Step =
@@ -21,14 +23,16 @@ type Step =
   | { kind: 'confirm'; invite: Invite; claimant: Claimant; code: string }
   | { kind: 'approving' }
   | { kind: 'done'; deviceId: string }
-  /** `retry`: the approval failed partway; trying again finishes it for the same phone (a new code would orphan it). */
+  /** The family has as many devices as it may (hosted, past the trial): nothing to add until there's room. */
+  | { kind: 'full' }
+  /** `retry`: the approval failed partway; trying again finishes it for the same device (a new code would orphan it). */
   | { kind: 'error'; message: string; retry?: Claimant };
 
 const POLL_MS = 2000;
 /** Where the shared code tells the other person to get the app (the homepage has the store links). */
 const SITE_URL = 'https://subby.baby'; // i18n-ignore
 
-/** The phone already in the family: shows a one-time QR code, then the code to compare, then adds the phone. */
+/** The device already in the family: shows a one-time QR code, then the code to compare, then adds the device. */
 export default function AddPhoneScreen() {
   const { width } = useWindowDimensions();
   const [step, setStep] = useState<Step>({ kind: 'loading' });
@@ -37,6 +41,7 @@ export default function AddPhoneScreen() {
   const next = () => (afterSetup ? router.replace({ pathname: '/sync/recovery', params: { after: 'setup' } }) : router.back());
   const now = useNow(1000);
   const start = useCallback(() => {
+    if (familyIsFull(useAccessStore.getState().entitlement)) return setStep({ kind: 'full' });
     setStep({ kind: 'loading' });
     createInvite()
       .then((invite) => setStep({ kind: 'showing', invite }))
@@ -47,7 +52,7 @@ export default function AddPhoneScreen() {
     start();
   }, [start]);
 
-  // Wait for the new phone to scan the code and send its keys.
+  // Wait for the new device to scan the code and send its keys.
   const showing = step.kind === 'showing' ? step.invite : null;
   usePoll(
     showing !== null,
@@ -69,6 +74,8 @@ export default function AddPhoneScreen() {
       await approveClaim(claimant);
       setStep({ kind: 'done', deviceId: claimant.deviceId });
     } catch (e) {
+      // The family filled up since the code was made (another device joined, or the limit went down).
+      if (isHttpError(e, 409) && e.body?.familyFull) return setStep({ kind: 'full' });
       setStep({ kind: 'error', message: errorMessage(e), retry: claimant });
     }
   };
@@ -99,7 +106,7 @@ export default function AddPhoneScreen() {
             </Text>
           </View>
           {now >= step.invite.expiresAt ? <Button label={t('add.newCode')} onPress={start} /> : null}
-          <AddPhoneNote />
+          <AddDeviceNote />
           <Button
             label={t('add.send')}
             variant="ghost"
@@ -134,7 +141,15 @@ export default function AddPhoneScreen() {
           <ScreenTitle className="mt-4">{t('add.added')}</ScreenTitle>
           <Lead className="mt-2">{t('add.addedText')}</Lead>
           <Button label={t('common.done')} onPress={next} />
-          <GiftNewPhone deviceId={step.deviceId} />
+        </>
+      ) : null}
+
+      {step.kind === 'full' ? (
+        <>
+          <ScreenTitle className="mt-4">{t('add.fullTitle')}</ScreenTitle>
+          <FamilyFullNote />
+          <AccessCard />
+          <Button label={t('common.back')} variant="ghost" onPress={() => router.back()} />
         </>
       ) : null}
 

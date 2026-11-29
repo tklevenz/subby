@@ -15,12 +15,13 @@ vi.mock('./api', async (importActual) => ({
   ...(await importActual<typeof import('./api')>()),
   checkServer: async () => ({ testPurchases: server.testPurchases }),
 }));
-// The phone's store (Play / App Store), as `store.ts` presents it.
+// The device's store (Play / App Store), as `store.ts` presents it.
+const PRICES = { backup: '€7,99', family: '€14,99', upgrade: '€6,99' };
 const store = vi.hoisted(() => ({
-  storePrices: vi.fn(async () => ({ unlock: '€6,99', slot: '€4,99' })),
+  storePrices: vi.fn(async () => ({ backup: '€7,99', family: '€14,99', upgrade: '€6,99' })),
   purchase: vi.fn(async (kind: string, _deviceId: string) => ({ productId: kind, purchaseToken: `bought-${kind}` })),
-  finish: vi.fn(async (_p: object, _kind: string) => {}),
-  ownedUnlock: vi.fn(async (_opts?: object) => ({ productId: 'sync_unlock', purchaseToken: 'owned' }) as object | undefined),
+  finish: vi.fn(async (_p: object) => {}),
+  ownedPurchases: vi.fn(async (_opts?: object) => [{ kind: 'family', purchase: { productId: 'sync_family', purchaseToken: 'owned' } }] as { kind: string; purchase: object }[]),
   unsentPurchases: vi.fn(async (_deviceId: string) => [] as { purchase: object; kind: string }[]),
   storeName: () => 'google',
 }));
@@ -32,7 +33,8 @@ const access = await import('./access');
 const { useAccessStore } = access;
 
 const entitlement = (a: SyncAccess, extra: Partial<EntitlementResponse> = {}): EntitlementResponse => ({
-  access: a, trialEndsAt: null, graceEndsAt: null, slots: 0, freeSlots: 0, devices: [], photoBytes: 0, photoLimit: null, ...extra,
+  access: a, tier: a === 'paid' ? 'family' : 'none', deviceLimit: null, trialEndsAt: null, trialStartsOnJoin: false, graceEndsAt: null,
+  devices: [], photoBytes: 0, photoLimit: null, inactiveDays: null, ...extra,
 });
 
 type Handler = (method: string, path: string, body?: Record<string, unknown>) => unknown;
@@ -41,11 +43,11 @@ function session(handler: Handler, url = OFFICIAL_SERVER) {
   const request = vi.fn(async (method: string, path: string, body?: Record<string, unknown>) => handler(method, path, body));
   return { server: url, deviceId: 'dev-1', request } as unknown as import('./api').SyncSession & { request: typeof request };
 }
-/** A server where this phone has `a`, and that takes every purchase as an unlock. */
+/** A server where this device has `a`, and where every purchase makes the family Family. */
 const hosted = (a: SyncAccess, url = OFFICIAL_SERVER) =>
   session((method, path) => {
     if (path === '/v1/entitlement') return entitlement(a);
-    if (method === 'POST' && path.startsWith('/v1/purchases')) return entitlement('unlock');
+    if (method === 'POST' && path.startsWith('/v1/purchases')) return entitlement('paid');
     throw new SyncHttpError(404, 'Not found');
   }, url);
 const purchases = (api: ReturnType<typeof session>) => api.request.mock.calls.filter(([m, p]) => m === 'POST' && p === '/v1/purchases').map(([, , body]) => body);
@@ -59,7 +61,7 @@ beforeEach(() => {
 });
 
 describe('canWrite', () => {
-  it('lets a phone push unless the server says read-only (unknown counts as yes)', () => {
+  it('lets a device push unless the server says read-only (unknown counts as yes)', () => {
     expect(access.canWrite()).toBe(true);
     useAccessStore.setState({ entitlement: entitlement('readOnly') });
     expect(access.canWrite()).toBe(false);
@@ -80,30 +82,30 @@ describe('refreshEntitlement', () => {
     expect(store.storePrices).not.toHaveBeenCalled();
   });
 
-  it("never shows another server the phone's store purchases", async () => {
-    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'secret-token' }, kind: 'unlock' }]);
+  it("never shows another server the device's store purchases", async () => {
+    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'secret-token' }, kind: 'family' }]);
     const other = hosted('trial', 'https://sync.example.org');
     await access.refreshEntitlement(other);
     await flush();
     expect(store.unsentPurchases).not.toHaveBeenCalled();
     expect(purchases(other)).toEqual([]);
     expect(useAccessStore.getState().prices).toEqual({}); // nothing to buy there
-    useAccessStore.setState({ prices: { unlock: '€6,99' } });
-    await expect(access.buy(other, 'unlock')).rejects.toThrow();
+    useAccessStore.setState({ prices: PRICES });
+    await expect(access.buy(other, 'family')).rejects.toThrow();
     expect(store.purchase).not.toHaveBeenCalled();
   });
 
   it('on the official server: reads the prices once and sends purchases that never arrived (in the foreground)', async () => {
-    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'paid-offline' }, kind: 'unlock' }]);
+    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'paid-offline' }, kind: 'backup' }]);
     const api = hosted('readOnly');
     appState.currentState = 'background';
     await access.refreshEntitlement(api);
-    await vi.waitFor(() => expect(useAccessStore.getState().prices).toEqual({ unlock: '€6,99', slot: '€4,99' }));
+    await vi.waitFor(() => expect(useAccessStore.getState().prices).toEqual(PRICES));
     expect(purchases(api)).toEqual([]);
 
     appState.currentState = 'active';
     await access.refreshEntitlement(api);
-    await vi.waitFor(() => expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.unlock, token: 'paid-offline' }]));
+    await vi.waitFor(() => expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.backup, token: 'paid-offline' }]));
     expect(store.storePrices).toHaveBeenCalledTimes(1);
     expect(store.finish).toHaveBeenCalled();
     store.unsentPurchases.mockResolvedValue([]);
@@ -115,11 +117,11 @@ describe('refreshEntitlement', () => {
     await access.refreshEntitlement(api);
     expect(useAccessStore.getState().testPurchases).toBe(true);
     expect(access.canBuy()).toBe(true);
-    await access.buy(api, 'unlock');
-    expect(purchases(api)).toEqual([{ store: 'test', product: PRODUCTS.unlock, token: 'test-r4nd0m' }]);
+    await access.buy(api, 'backup');
+    expect(purchases(api)).toEqual([{ store: 'test', product: PRODUCTS.backup, token: 'test-r4nd0m' }]);
     expect(store.purchase).not.toHaveBeenCalled();
     await access.restore(api, { move: true });
-    expect(purchases(api).at(-1)).toEqual({ store: 'test', product: PRODUCTS.unlock, token: 'test-r4nd0m', move: true });
+    expect(purchases(api).at(-1)).toEqual({ store: 'test', product: PRODUCTS.backup, token: 'test-r4nd0m', move: true });
     await access.refundLastTest(api);
     expect(api.request).toHaveBeenLastCalledWith('POST', '/v1/purchases/test/refund', { token: 'test-r4nd0m' });
     expect(useAccessStore.getState().testTokens).toEqual([]);
@@ -128,31 +130,41 @@ describe('refreshEntitlement', () => {
 });
 
 describe('buy', () => {
-  beforeEach(() => useAccessStore.setState({ prices: { unlock: '€6,99', slot: '€4,99' } }));
+  beforeEach(() => useAccessStore.setState({ prices: PRICES }));
 
   it('buys in the store, hands the purchase to the server, then finishes it', async () => {
     const api = hosted('readOnly');
-    expect(await access.buy(api, 'slot')).toMatchObject({ access: 'unlock' });
-    expect(store.purchase).toHaveBeenCalledWith('slot', 'dev-1');
-    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.slot, token: 'bought-slot' }]);
-    expect(store.finish).toHaveBeenCalledWith({ productId: 'slot', purchaseToken: 'bought-slot' }, 'slot');
-    expect(useAccessStore.getState().entitlement?.access).toBe('unlock');
+    expect(await access.buy(api, 'upgrade')).toMatchObject({ access: 'paid', tier: 'family' });
+    expect(store.purchase).toHaveBeenCalledWith('upgrade', 'dev-1');
+    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.upgrade, token: 'bought-upgrade' }]);
+    expect(store.finish).toHaveBeenCalledWith({ productId: 'upgrade', purchaseToken: 'bought-upgrade' });
+    expect(useAccessStore.getState().entitlement?.access).toBe('paid');
   });
 
-  it('moves an unlock the account already owns instead of buying it again', async () => {
+  it('restores what the account already owns instead of buying it again', async () => {
     store.purchase.mockRejectedValueOnce(new AlreadyOwned());
     const api = hosted('readOnly');
-    await access.buy(api, 'unlock');
-    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.unlock, token: 'owned' }]);
+    await access.buy(api, 'family');
+    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.family, token: 'owned' }]);
   });
 
-  it("says so when the unlock is in use on another phone, and doesn't move it", async () => {
+  it('restores the best purchase first, and stops once the family has Family', async () => {
+    store.ownedPurchases.mockResolvedValueOnce([
+      { kind: 'backup', purchase: { purchaseToken: 'b' } },
+      { kind: 'family', purchase: { purchaseToken: 'f' } },
+    ]);
+    const api = hosted('readOnly');
+    await access.restore(api);
+    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.family, token: 'f' }]);
+  });
+
+  it("says so when the purchase unlocks another family, and doesn't move it", async () => {
     const api = session((m, p) => {
-      if (m === 'POST' && p === '/v1/purchases') throw new SyncHttpError(409, 'In use', { unlockInUse: true, deviceId: 'partner-phone' });
+      if (m === 'POST' && p === '/v1/purchases') throw new SyncHttpError(409, 'In use', { purchaseInUse: true, movableAt: 123 });
     });
     const error = await access.restore(api).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(access.UnlockInUse);
-    expect((error as InstanceType<typeof access.UnlockInUse>).deviceId).toBe('partner-phone');
+    expect(error).toBeInstanceOf(access.PurchaseInUse);
+    expect(error).toMatchObject({ kind: 'family', movableAt: 123 });
     // The server has it, so the store can let it go.
     expect(store.finish).toHaveBeenCalled();
   });
@@ -164,7 +176,7 @@ describe('buy', () => {
     [new SyncHttpError(503, 'busy'), Error],
   ])('explains a refused purchase (%s)', async (refusal, kind) => {
     const api = session(() => { throw refusal; });
-    const error = await access.buy(api, 'unlock').catch((e: unknown) => e);
+    const error = await access.buy(api, 'family').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(kind);
     expect((error as Error).message).not.toBe(refusal.message); // the app's own words
     expect(store.finish).not.toHaveBeenCalled(); // not taken: sent again later
@@ -173,13 +185,13 @@ describe('buy', () => {
   it('sends a purchase once even when a second run finds it unfinished meanwhile', async () => {
     let answer: (e: EntitlementResponse) => void = () => {};
     const api = session((m, p) => (m === 'POST' && p === '/v1/purchases' ? new Promise((r) => (answer = r)) : entitlement('readOnly')));
-    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'bought-unlock' }, kind: 'unlock' }]);
-    const buying = access.buy(api, 'unlock');
+    store.unsentPurchases.mockResolvedValue([{ purchase: { purchaseToken: 'bought-family' }, kind: 'family' }]);
+    const buying = access.buy(api, 'family');
     await vi.waitFor(() => expect(purchases(api)).toHaveLength(1));
     // Closing the store's sheet starts a run, which finds the same purchase unfinished.
     await access.refreshEntitlement(api);
     await flush();
-    answer(entitlement('unlock'));
+    answer(entitlement('paid'));
     await buying;
     expect(purchases(api)).toHaveLength(1);
     store.unsentPurchases.mockResolvedValue([]);
@@ -187,21 +199,21 @@ describe('buy', () => {
 });
 
 describe('restoreQuietly', () => {
-  it('moves the account’s unlock here after joining, unless it’s in use elsewhere', async () => {
-    useAccessStore.setState({ entitlement: entitlement('trial'), prices: { unlock: '€6,99' } });
-    expect(await access.restoreQuietly(hosted('trial'))).toBe('moved');
-    expect(store.ownedUnlock).toHaveBeenCalledWith({ quiet: true });
+  it('brings the account’s purchase to this family after joining, unless another family has it', async () => {
+    useAccessStore.setState({ entitlement: entitlement('trial'), prices: PRICES });
+    expect(await access.restoreQuietly(hosted('trial'))).toBe('restored');
+    expect(store.ownedPurchases).toHaveBeenCalledWith({ quiet: true });
 
-    useAccessStore.setState({ entitlement: entitlement('trial') }); // the move above unlocked this phone
-    const inUse = session(() => { throw new SyncHttpError(409, 'In use', { unlockInUse: true }); });
-    expect(await access.restoreQuietly(inUse)).toBeInstanceOf(access.UnlockInUse);
+    useAccessStore.setState({ entitlement: entitlement('trial') }); // the restore above unlocked this family
+    const inUse = session(() => { throw new SyncHttpError(409, 'In use', { purchaseInUse: true }); });
+    expect(await access.restoreQuietly(inUse)).toBeInstanceOf(access.PurchaseInUse);
     const offline = session(() => { throw new SyncHttpError(0, 'offline'); });
     expect(await access.restoreQuietly(offline)).toBeNull();
   });
 
-  it('leaves it alone in the background, with an unlock already, on a free server or without one owned', async () => {
-    useAccessStore.setState({ prices: { unlock: '€6,99' } });
-    for (const a of ['free', 'unlock'] as const) {
+  it('leaves it alone in the background, with Family already, on a free server or without one owned', async () => {
+    useAccessStore.setState({ prices: PRICES });
+    for (const a of ['free', 'paid'] as const) {
       useAccessStore.setState({ entitlement: entitlement(a) });
       expect(await access.restoreQuietly(hosted(a))).toBeNull();
     }
@@ -209,7 +221,7 @@ describe('restoreQuietly', () => {
     appState.currentState = 'background';
     expect(await access.restoreQuietly(hosted('trial'))).toBeNull();
     appState.currentState = 'active';
-    store.ownedUnlock.mockResolvedValueOnce(undefined);
+    store.ownedPurchases.mockResolvedValueOnce([]);
     expect(await access.restoreQuietly(hosted('trial'))).toBeNull();
     expect(store.purchase).not.toHaveBeenCalled();
   });
@@ -217,7 +229,7 @@ describe('restoreQuietly', () => {
 
 describe('forgetAccess', () => {
   it('forgets the access and test purchases when sync is turned off', () => {
-    useAccessStore.setState({ entitlement: entitlement('unlock'), testPurchases: true, testTokens: [{ kind: 'unlock', token: 't' }] });
+    useAccessStore.setState({ entitlement: entitlement('paid'), testPurchases: true, testTokens: [{ kind: 'family', token: 't' }] });
     access.forgetAccess();
     expect(useAccessStore.getState()).toMatchObject({ entitlement: null, testPurchases: false, testTokens: [] });
   });
@@ -247,11 +259,11 @@ describe('the hooks the screens use', () => {
     vi.resetModules();
     const fresh = await import('./access');
     const state = fresh.useAccessStore;
-    const price = renderHook(() => fresh.useStorePrice('unlock'));
-    const can = renderHook(() => fresh.useCanBuy('slot'));
+    const price = renderHook(() => fresh.useStorePrice('family'));
+    const can = renderHook(() => fresh.useCanBuy('upgrade'));
     const unavailable = renderHook(() => fresh.useStoreUnavailable());
     expect([price.result.current, can.result.current, unavailable.result.current]).toEqual([null, false, false]);
-    await waitFor(() => expect(price.result.current).toBe('€6,99'));
+    await waitFor(() => expect(price.result.current).toBe('€14,99'));
     expect(can.result.current).toBe(true);
     expect(store.storePrices).toHaveBeenCalledTimes(1);
 
@@ -260,6 +272,6 @@ describe('the hooks the screens use', () => {
     expect([price.result.current, can.result.current, unavailable.result.current]).toEqual([null, false, true]);
     // The test store prices everything, and sells.
     act(() => state.setState({ testPurchases: true }));
-    expect([price.result.current, can.result.current, unavailable.result.current]).toEqual(['€6.99', true, false]);
+    expect([price.result.current, can.result.current, unavailable.result.current]).toEqual(['€14.99', true, false]);
   });
 });

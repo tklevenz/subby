@@ -72,9 +72,9 @@ export default function JoinScreen() {
     // Download everything before leaving, so a phone joining from onboarding lands on Home with the family's data.
     // The phone is in the family now: a failed first sync is retried by the next one, never by joining again.
     await syncNow().catch(() => {});
-    // A new phone or a reinstall: the store account's unlock comes along if no other phone in use holds it.
+    // A new device or a reinstall: the store account's purchase unlocks the family if no other family has it.
     const settings = useSettingsStore.getState().sync;
-    if (settings) void restoreQuietly(sessionFor(settings)).then((outcome) => (outcome === 'moved' ? syncNow().catch(() => {}) : undefined));
+    if (settings) void restoreQuietly(sessionFor(settings)).then((outcome) => (outcome === 'restored' ? syncNow().catch(() => {}) : undefined));
     router.replace('/');
   };
 

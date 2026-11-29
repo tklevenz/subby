@@ -16,7 +16,7 @@ export class SyncHttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
-    /** The server's JSON answer, for errors that carry more than a message (`UnlockInUseResponse`). */
+    /** The server's JSON answer, for errors that carry more than a message (`PurchaseInUseResponse`, `FamilyFullResponse`). */
     readonly body?: Record<string, unknown>,
   ) {
     super(message);

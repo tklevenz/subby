@@ -16,13 +16,13 @@ import { removeDevice } from '../../features/sync/family';
 import { Button, Card, Row, TextField, ErrorText, WarningText, Lead, SectionLabel, Chevron, Hint, ScreenTitle } from '../../components/ui';
 import { useServerChoice } from '../../components/ServerChoice';
 import { SubSpinner, SyncPing } from '../../components/brand/loaders';
-import { accessLabel, AccessCard, AccessDevTools, GiftSlot, PhotoStorage } from '../../components/SyncAccess';
+import { accessLabel, AccessCard, AccessDevTools, FamilyFullNote, familyIsFull, PhotoStorage } from '../../components/SyncAccess';
 import { useAccessStore, useStorePrice } from '../../features/sync/access';
 import { serverLabel } from '../../features/sync/api';
 import { ScreenScroll } from '../../components/ScreenScroll';
 import { clockOffText } from '../../components/SyncStopped';
 
-/** Sync between phones: set up or join, status, the family's phones, turning it off. */
+/** Sync between devices: set up or join, status, the family's devices, turning it off. */
 export default function SyncScreen() {
   const sync = useSettingsStore((s) => s.sync);
   return (
@@ -36,7 +36,7 @@ function SetUp() {
   const child = useActiveChild();
   const { server, ready, custom, field, toggle } = useServerChoice();
   const { run, busy, error } = useAsyncAction();
-  const price = useStorePrice('unlock');
+  const price = useStorePrice('family');
 
   const start = () =>
     run(async () => {
@@ -149,7 +149,7 @@ function Status() {
       <Phones />
       <Recovery />
 
-      {/* For support (e.g. a gifted unlock from us); not a secret. */}
+      {/* For support (e.g. a grant from us); not a secret. */}
       <View className="mt-8">
         <Card>
           <Row label={t('syncScreen.familyId')} value={`${sync.familyId.slice(0, 8)}…`} onPress={() => Share.share({ message: sync.familyId })} />
@@ -257,8 +257,8 @@ function Phones() {
         )}
       </Card>
       <Hint className="ml-1">{t('syncScreen.tapRename')}</Hint>
-      <Button label={t('syncScreen.addPhone')} onPress={() => router.push('/sync/add')} />
-      <GiftSlot />
+      <Button label={t('syncScreen.addPhone')} onPress={() => router.push('/sync/add')} disabled={familyIsFull(entitlement)} />
+      <FamilyFullNote />
     </>
   );
 }
