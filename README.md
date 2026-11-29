@@ -2,7 +2,7 @@
 
 **Subby** is a private baby tracker: feeds, diapers, sleep and night wakings, pumping, growth, medication and more, logged in two taps at 3 AM. Everything lives on the phone, encrypted. There are no accounts, no ads and no tracking.
 
-**Subby Sync** shares one family's log between phones (parents, grandparents, a nanny) with end-to-end encryption. The server only ever stores ciphertext, public keys and version numbers: it can't read a single feed, name or photo. Use the hosted service at `sync.subby.baby`, or run your own server for free.
+**Subby Sync** shares one family's log between devices (parents, grandparents, a nanny, a tablet) with end-to-end encryption. The server only ever stores ciphertext, public keys and version numbers: it can't read a single feed, name or photo. Use the hosted service at `sync.subby.baby`, or run your own server for free.
 
 Website: [subby.baby](https://subby.baby)
 

@@ -39,30 +39,41 @@ Subby is built on a **Local-First, Offline-Capable Architecture**.
 
 ---
 
-## 3. Monetization (decided 2026-11-05)
+## 3. Monetization (decided 2026-11-29; replaces the per-phone model of 2026-11-05)
 
-Subby is open source: the app and shared package are MIT, Subby Sync (the server) is AGPL-3.0, and the name is kept as a trademark. The app is free and complete on its own, for any number of children: a single parent can keep everything on the phone, with the backup file for safety. We charge only for what costs money to run: the official Subby Sync server, which is for sharing between phones. Self-hosting is free.
+Subby is open source: the app and shared package are MIT, Subby Sync (the server) is AGPL-3.0, and the name is kept as a trademark. The app is free and complete on its own, for any number of children: a single parent can keep everything on the device, with the backup file for safety. We charge only for what costs money to run: the official Subby Sync server, for an encrypted backup off the device and for sharing between devices. Self-hosting is free.
 
-**The model: a one-time unlock per phone, no subscription.** Baby tracking lasts a few years, so the hosting cost per family is bounded and a one-time price can cover it. Parents also dislike subscriptions for a tool they'll stop using.
+**The model: a one-time unlock per family, no subscription.** Baby tracking lasts a few years, so the hosting cost per family is bounded and a one-time price can cover it. Parents also dislike subscriptions for a tool they'll stop using. The unlock belongs to the family, not to a device: whoever buys it, on either store, unlocks every device in the family, iPhone and Android alike.
 
 | | App only | Official Subby Sync | Self-hosted Subby Sync |
 | --- | --- | --- | --- |
 | **App features, children** | All, unlimited | All, unlimited | All, unlimited |
-| **Sharing between phones** | No | €6.99 per phone, once (14-day trial) | Free, unlimited |
+| **Devices that sync** | — | Backup: 1 (€7.99); Family: up to 10 (€14.99); Backup → Family: €6.99. Once, 14-day trial | Unlimited, free |
 | **Push notifications** | Not needed (reminders are local) | Yes | No at launch; a free relay through our server later |
 | **Photo sync** | No | Up to 2 GB per family | Unlimited (your storage) |
 | **Backup** | The backup file | The backup file, plus recovery from the server with the 24 words | The same, on your server |
 
+**The products** (non-consumable, one-time, Apple Family Sharing off; the store names start with "Subby" so they aren't confused with Apple's Family Sharing):
+
+| Product id | Store name | Price | Gives the family |
+| --- | --- | --- | --- |
+| `sync_backup` | Subby Backup | €7.99 | 1 device: an encrypted cloud backup with recovery, for a parent on their own |
+| `sync_family` | Subby Family | €14.99 | Up to 10 devices |
+| `sync_family_upgrade` | Upgrade to Family | €6.99 | Up to 10 devices; the app offers it only to a family that has Backup |
+
+Backup and the upgrade add up to Family (€14.98), so starting small costs nothing extra, and two parents can split it: one buys Backup, the other upgrades when their device joins. Most families are two parents; grandparents, a nanny or a tablet come free within the 10.
+
 **How it works:**
-- **Every phone that syncs needs an unlock, paid one of two ways:**
-  - *Its own unlock:* a non-consumable purchase on the person's store account. "Restore purchases" brings it back on a new phone, and it comes along into any family. The server records which phone uses it, one at a time.
-  - *A gift from the family:* any member's phone buys a slot (a consumable), usually while adding a grandparent or nanny. The slot belongs to the family, frees up when its phone is removed, and works on Android and iPhone alike.
-  - So the cost can be split however the family likes, with no main account or license holder. There's no free caregiver tier.
-- **Trial:** a family syncs fully for 14 days from when its second phone first joins (a phone set up alone has 14 days from setup until then; the trial starts over once, when sharing starts). No card, nothing renews. After the trial, a phone without an unlock still syncs for 48 hours (so a partner's phone doesn't stop in the middle of the night), then reads everything; what it logs stays on the phone, pending, until it's unlocked (logging is never blocked).
-- **Purchases** carry the buying phone's device id through the store's own account field (Apple `appAccountToken`, Google `obfuscatedAccountId`). The server verifies them itself against Google Play and the App Store (no RevenueCat) and stores only store, transaction id, kind and the device or family it belongs to. No personal data, no expiry. Refunds revoke. Self-hosted mode always allows everything.
-- **Switching between Android and iPhone:** an own unlock stays with its store, so switching means buying again; gifted slots work on both.
-- **Photos:** shrunk when picked (~2048 px). Past the 2 GB allowance, new photos stay on the phone only, as oversized ones already do.
-- **Inactive families:** deleted from the server after 12 months without any phone syncing, with warnings in the app from month 11. That also drops gifted slots. The phones keep all their data.
+- **A family's limit** is the best of the purchases tied to it: Family or the upgrade → 10 devices, Backup → 1, none → 0 (after the trial). The upgrade counts as Family on its own, so a family keeps Family if the Backup bought alongside it moves elsewhere.
+- **No joining over the limit:** a family at its limit can't add a device. Adding one offers the upgrade (Backup → Family) or **replacing** a device: a join marked as a replacement (pairing, or recovering with the 24 words) may go one over the limit, and the new device then removes the one it replaces (picked on the join screen; a reinstall finds its own old entry by itself). Until that removal it only reads, since the devices that joined first write. During the trial the limit is 10. After it, a partner can still pay their half: the joining device can buy the upgrade on the join screen, tied to the family through the invite.
+- **Over the limit** happens only when the trial ends or a refund lowers the limit. Then the devices that joined first write; the others read everything, and what they log stays on the device, pending, until there's room (logging is never blocked).
+- **Trial:** a family syncs fully (up to 10 devices) for 14 days from when its second device first joins (a device set up alone has 14 days from setup until then; the trial starts over once, when sharing starts). No card, nothing renews. When the trial ends, or a refund lowers the limit, devices over the limit still sync for 48 hours (so a partner's phone doesn't stop in the middle of the night), then read only.
+- **Purchases** belong to the buyer's store account and are tied to one family at a time. They carry the buying device's id through the store's own account field (Apple `appAccountToken`, Google `obfuscatedAccountId`) so the server knows the family. The server verifies them itself against Google Play and the App Store (no RevenueCat) and stores only store, transaction id, kind and the family. No personal data, no expiry. Refunds revoke. Self-hosted mode always allows everything.
+- **Restoring:** a device whose family is below Family checks its own store account quietly (and on "Restore purchases") and ties any purchase that isn't tied to a family to its own. One tied to another family moves only after a confirm ("this takes Subby Sync away from *that family*"), at most once every 30 days. So a new device in the same family needs no restore, a family that was deleted gets its unlock back when its parents set up again, and parents who separate each take what they bought.
+- **Switching between Android and iPhone** doesn't matter while the family exists. Moving a purchase to a new family needs the store account that bought it.
+- **Every device counts,** a phone, a tablet or a Home Assistant bridge alike: the server can't tell them apart in an open protocol. A bridge needs a place within the limit to join, which Family's 10 leave room for; one that joined during the trial and ended up over the limit still reads, so its sensors keep working.
+- **Photos:** shrunk when picked (~2048 px). Past the 2 GB allowance, new photos stay on the device only, as oversized ones already do.
+- **Inactive families:** deleted from the server after 12 months without any device syncing, with warnings in the app from month 11. The devices keep all their data, and the purchases come back with a restore (the server re-checks them with the store).
 - **Hosting:** Hetzner, Germany (a Cloud VPS, Object Storage for photos, encrypted nightly backups).
 - Not at launch: a tip or supporter purchase.
 
@@ -114,7 +125,7 @@ The launch tickets for all of this are in `LAUNCH.md`.
   * Remove the app's premium gates: the one-child limit (`FREE_CHILD_LIMIT`, `PremiumGate`, the Baby Buddy import default) and the "Premium" label on CSV export.
   * Compress photos when they're picked: resize to a long edge of about 2048 px (avatars smaller) and re-encode as JPEG. There's no need to keep full-size camera photos (often 5–10 MB) in Subby; this keeps photo sync and the hosted allowance small. Existing photos stay as they are.
   * `LICENSE` files, the self-hosting README and the hosted-mode entitlements.
-* Then: everything in `LAUNCH.md` (store billing for the per-phone unlock (§3), the photo allowance, inactive-family cleanup, iOS, operations, legal, store release).
+* Then: everything in `LAUNCH.md` (store billing for the family unlock (§3), the photo allowance, inactive-family cleanup, iOS, operations, legal, store release).
 
 
 * **Phase 3: Integrations**
