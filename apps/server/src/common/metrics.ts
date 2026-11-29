@@ -57,12 +57,16 @@ export class Metrics {
     const [tokens] = await this.db.select({ n: count() }).from(schema.pushTokens);
     const [recovery] = await this.db.select({ n: count() }).from(schema.families).where(isNotNull(schema.families.recoverySignKey));
     const access: Record<string, number> = {};
+    const tiers: Record<string, number> = {};
     for (const { id } of await this.db.select({ id: schema.families.id }).from(schema.families)) {
-      for (const d of (await this.entitlements.family(id, now)).devices) access[d.access] = (access[d.access] ?? 0) + 1;
+      const f = await this.entitlements.family(id, now);
+      for (const d of f.devices) access[d.access] = (access[d.access] ?? 0) + 1;
+      tiers[f.tier] = (tiers[f.tier] ?? 0) + 1;
     }
     return {
       families: families!.n,
-      phones: access,
+      devices: access,
+      tiers,
       recoveryKeys: recovery!.n,
       records: records!.n,
       photos: blobs!.n,
@@ -85,7 +89,8 @@ export class Metrics {
     if (withTotals) {
       const t = await this.totals();
       lines.push(`subby_families ${t.families}`, `subby_recovery_keys ${t.recoveryKeys}`, `subby_records ${t.records}`, `subby_photos ${t.photos}`, `subby_photo_bytes ${t.photoBytes}`, `subby_push_tokens ${t.pushTokens}`);
-      for (const [access, n] of Object.entries(t.phones).sort()) lines.push(`subby_phones{access="${access}"} ${n}`);
+      for (const [access, n] of Object.entries(t.devices).sort()) lines.push(`subby_devices{access="${access}"} ${n}`);
+      for (const [tier, n] of Object.entries(t.tiers).sort()) lines.push(`subby_families_by_tier{tier="${tier}"} ${n}`);
     }
     return lines.join('\n') + '\n';
   }

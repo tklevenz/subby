@@ -1,12 +1,11 @@
 import { X509Certificate, verify as verifySignature } from 'node:crypto';
-import type { ProductKind } from '@subby/shared/sync';
 import type { AppStoreConfig, GooglePlayConfig } from '../config';
 import { GoogleAuth } from '../common/google';
 import { sha256b64 } from '../common/hash';
 
 /** A purchase the store confirmed. */
 export type VerifiedPurchase = {
-  /** Our purchase id: stable for the same purchase (a restore of an unlock finds the same row). */
+  /** Our purchase id: stable for the same purchase (a restore finds the same row). */
   id: string;
   /** The device id the app put into the purchase (Google `obfuscatedAccountId`, Apple `appAccountToken`), if any. */
   accountId: string | null;
@@ -14,13 +13,15 @@ export type VerifiedPurchase = {
 
 /** The store says no: not bought, cancelled, refunded, or not for this app. */
 export class PurchaseRefused extends Error {}
+/** Google: the purchase was cancelled or refunded (it may still show as owned on the device until consumed). */
+export class PurchaseCancelled extends PurchaseRefused {}
 /** Google: paid with a slow method (e.g. cash at a shop); try again once it's through. */
 export class PurchasePending extends Error {}
 
 export interface Store {
   verify(product: string, token: string): Promise<VerifiedPurchase>;
-  /** After the purchase is stored: Google needs unlocks acknowledged (or it refunds them) and slots consumed (so they can be bought again). */
-  finish(product: string, token: string, kind: ProductKind): Promise<void>;
+  /** After the purchase is stored: Google needs it acknowledged, or it refunds it after three days. */
+  finish(product: string, token: string): Promise<void>;
 }
 
 // --- Google Play ------------------------------------------------------------------------------------------
@@ -68,16 +69,16 @@ export class GooglePlay implements Store {
     // The URL names the product, but don't rely on Google refusing a token bought for another one.
     if (purchase.productId !== undefined && purchase.productId !== product) throw new PurchaseRefused('This purchase is for another product');
     if (purchase.purchaseState === 2) throw new PurchasePending('The payment isn’t through yet');
-    if (purchase.purchaseState !== 0) throw new PurchaseRefused('This purchase was cancelled');
+    if (purchase.purchaseState !== 0) throw new PurchaseCancelled('This purchase was cancelled');
     return { id: googlePurchaseId(token), accountId: purchase.obfuscatedExternalAccountId ?? null };
   }
 
-  async finish(product: string, token: string, kind: ProductKind) {
+  async finish(product: string, token: string) {
     const state = async () => (await (await this.call(this.url(product, token))).json()) as ProductPurchase;
-    const done = (p: ProductPurchase) => (kind === 'slot' ? p.consumptionState !== 0 : p.acknowledgementState !== 0);
+    const done = (p: ProductPurchase) => p.acknowledgementState !== 0;
     if (done(await state())) return;
     try {
-      await this.call(this.url(product, token, kind === 'slot' ? ':consume' : ':acknowledge'), 'POST');
+      await this.call(this.url(product, token, ':acknowledge'), 'POST');
     } catch (e) {
       // 409: another request for the same purchase is finishing it right now (an app sending it twice). Fine if it did.
       if ((e as { code?: unknown }).code === 'play_409' && done(await state())) return;
@@ -85,15 +86,30 @@ export class GooglePlay implements Store {
     }
   }
 
-  /** Purchases refunded or charged back since `since` (ms, at most 30 days back), as our purchase ids. */
-  async voidedSince(since: number): Promise<string[]> {
-    const ids: string[] = [];
+  /**
+   * A refunded purchase stays "owned" on the buyer's Google account: Play keeps offering it to Restore and answers
+   * "already owned" to buying it again, and Play Console can't revoke a one-time product. Consuming it lets the
+   * account buy again. Best effort: an already consumed or unknown one is fine.
+   */
+  async consume(product: string, token: string) {
+    try {
+      await this.call(this.url(product, token, ':consume'), 'POST');
+    } catch (e) {
+      if (e instanceof PurchaseRefused || (e as { code?: unknown }).code === 'play_409') return;
+      throw e;
+    }
+  }
+
+  /** Purchases refunded or charged back since `since` (ms, at most 30 days back): our ids and their tokens (to consume them). */
+  async voidedSince(since: number): Promise<{ id: string; token: string }[]> {
+    const ids: { id: string; token: string }[] = [];
     let pageToken: string | undefined;
     do {
       const query = new URLSearchParams({ startTime: String(since), maxResults: '1000', ...(pageToken ? { token: pageToken } : {}) });
       const res = await this.call(`${this.config.apiUrl}/applications/${encodeURIComponent(this.config.packageName)}/purchases/voidedpurchases?${query}`);
+      // Google names no product here: the caller finds it from our row.
       const page = (await res.json()) as { voidedPurchases?: { purchaseToken: string }[]; tokenPagination?: { nextPageToken?: string } };
-      ids.push(...(page.voidedPurchases ?? []).map((v) => googlePurchaseId(v.purchaseToken)));
+      ids.push(...(page.voidedPurchases ?? []).map((v) => ({ id: googlePurchaseId(v.purchaseToken), token: v.purchaseToken })));
       pageToken = page.tokenPagination?.nextPageToken;
     } while (pageToken);
     return ids;

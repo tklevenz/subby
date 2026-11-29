@@ -4,7 +4,7 @@
 # so, or when none arrives (the server or this box is down). Only status numbers leave the server, no user data.
 # It also reads the server's counters (LAUNCH.md S7, `/metrics` inside the container): a burst of server errors or
 # pushes that all fail is a problem too. Once a day it sends a summary of the day before (requests, pushes,
-# purchase checks, and totals: families, phones by access, photos) to HC_PING_SUMMARY and appends it to stats.log.
+# purchase checks, and totals: families by tier, devices by access, photos) to HC_PING_SUMMARY and appends it to stats.log.
 #   monitor.sh          check and report
 #   monitor.sh --dry    check and print, without reporting (or saving the counters)
 set -uo pipefail
@@ -89,9 +89,10 @@ else
   summary=
   if [[ -n $day_date && $day_date != "$today" ]]; then
     t=$(metrics '?totals=1')
-    phones=$(grep '^subby_phones{' <<<"$t" | sed -E 's/^subby_phones\{access="(.*)"\} ([0-9]+)$/\1 \2/' | paste -sd, - | sed 's/,/, /g')
+    devices=$(grep '^subby_devices{' <<<"$t" | sed -E 's/^subby_devices\{access="(.*)"\} ([0-9]+)$/\1 \2/' | paste -sd, - | sed 's/,/, /g')
+    tiers=$(grep '^subby_families_by_tier{' <<<"$t" | sed -E 's/^subby_families_by_tier\{tier="(.*)"\} ([0-9]+)$/\1 \2/' | paste -sd, - | sed 's/,/, /g')
     summary="$day_date: $(( day_req + d_req )) requests ($(( day_4xx + d_4xx )) 4xx, $(( day_5xx + d_5xx )) 5xx), pushes $(( day_push + d_push )) sent / $(( day_pushfail + d_pushfail )) failed, purchases $(( day_buy + d_buy )) verified / $(( day_buyfail + d_buyfail )) not"
-    summary+="; now $(metric subby_families "$t") families, phones: ${phones:-none}, $(metric subby_records "$t") records, $(metric subby_photos "$t") photos ($(( $(metric subby_photo_bytes "$t") / 1024 / 1024 )) MB), $(metric subby_push_tokens "$t") push tokens, $(metric subby_recovery_keys "$t") recovery keys"
+    summary+="; now $(metric subby_families "$t") families (${tiers:-none}), devices: ${devices:-none}, $(metric subby_records "$t") records, $(metric subby_photos "$t") photos ($(( $(metric subby_photo_bytes "$t") / 1024 / 1024 )) MB), $(metric subby_push_tokens "$t") push tokens, $(metric subby_recovery_keys "$t") recovery keys"
     summary+="; database $(( ${db_bytes:-0} / 1024 / 1024 )) MB, disk ${disk}%"
     day_req=0 day_4xx=0 day_5xx=0 day_push=0 day_pushfail=0 day_buy=0 day_buyfail=0
   else

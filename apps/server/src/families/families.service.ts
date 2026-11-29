@@ -8,6 +8,7 @@ import { LiveBus } from '../live/live';
 import { BlobsService } from '../blobs/blobs';
 import { familyTransaction } from '../db/lock';
 import { PushService } from '../push/push';
+import { Entitlements, familyFull } from '../sync/entitlements';
 
 /** Replays the log; a broken one is the client's fault (400), never stored. */
 function verified(entries: DeviceLogEntry[], trusted = 0) {
@@ -25,6 +26,7 @@ export class FamiliesService {
     @Inject(LiveBus) private readonly live: LiveBus,
     @Inject(BlobsService) private readonly blobs: BlobsService,
     @Inject(PushService) private readonly push: PushService,
+    @Inject(Entitlements) private readonly entitlements: Entitlements,
   ) {}
 
   /** The first device creates the family: its self-signed `create` entry and its sealed epoch-1 key. */
@@ -61,6 +63,11 @@ export class FamiliesService {
     // An epoch comes with its sealed keys (POST /v1/keys/rotate), so nobody is left without the new key.
     if (entry.type === 'epoch' || entry.type === 'create') throw new BadRequestException(`"${entry.type}" entries can't be appended here`);
     const { result, deleted, wake } = await familyTransaction(this.db, auth.familyId, async (tx) => {
+      // Hosted: no joining over the family's device limit (only the recovery key may go one over, `roomFor`).
+      if (entry.type === 'add') {
+        const room = await this.entitlements.roomFor(auth.familyId, tx, { recovery: auth.deviceId === RECOVERY });
+        if (!room.ok) throw familyFull(room.deviceLimit);
+      }
       await appendVerified(tx, auth.familyId, [entry]);
       // Removed by another phone (or the recovery key), not leaving: its push token, read before it's dropped.
       const wake =
@@ -154,15 +161,10 @@ export class FamiliesService {
         break;
       }
       case 'remove': {
-        // Without its own unlock right now, the phone's leaving is noted for late joiners' grace (`Entitlements`).
-        const [unlock] = await tx
-          .select({ id: schema.purchases.id })
-          .from(schema.purchases)
-          .where(and(eq(schema.purchases.deviceId, entry.deviceId), eq(schema.purchases.kind, 'unlock'), eq(schema.purchases.revoked, false)));
         // Device ids are unique across families, but every write names the family anyway.
         await tx
           .update(schema.devices)
-          .set({ active: false, leftLockedAt: unlock ? null : new Date() })
+          .set({ active: false })
           .where(and(eq(schema.devices.familyId, familyId), eq(schema.devices.id, entry.deviceId)));
         await tx.delete(schema.sessions).where(and(eq(schema.sessions.familyId, familyId), eq(schema.sessions.deviceId, entry.deviceId)));
         await tx.delete(schema.pushTokens).where(and(eq(schema.pushTokens.familyId, familyId), eq(schema.pushTokens.deviceId, entry.deviceId)));

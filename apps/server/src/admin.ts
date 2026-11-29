@@ -8,29 +8,29 @@ import { Entitlements } from './sync/entitlements';
 /**
  * Server-side admin, run inside the container (never over HTTP):
  *   docker compose exec server node dist/admin.js <command>
- * Grants are gifted slots without a payment (store `grant`), for our own family, support or press. Slots belong to
- * the family, so they cover its phones through reinstalls and re-joins. Phones see a change on their next sync.
+ * Grants are Backup or Family without a payment (store `grant`), for our own family, support or press. A grant
+ * belongs to the family, like a purchase, and goes when it's deleted. Devices see a change on their next sync.
  */
 const USAGE = `Usage: node dist/admin.js <command>
-  status <family-id>             who may sync, slots, trial and photo use
-  grant-slots <family-id> [n]    give the family n slots (default 1), no payment
-  revoke-grants <family-id>      take back every granted slot
-  restored                       after restoring the database from a backup: phones sync everything again`;
+  status <family-id>                   tier, who may sync, trial and photo use
+  grant <family-id> backup|family      give the family Backup or Family, no payment
+  revoke-grants <family-id>            take back every grant
+  restored                             after restoring the database from a backup: devices sync everything again`;
 
-/** The admin's grants have no buying phone. */
+/** The admin's grants have no sending device. */
 const NOBODY = '00000000-0000-0000-0000-000000000000';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function runAdmin(db: Db, entitlements: Entitlements, args: string[], print: (line: string) => void = console.log) {
-  const [command, familyId, count] = args;
+  const [command, familyId, tier] = args;
   if (command === 'restored') {
-    // Each family's phones see the count change on their next pull. They give back what this server lost (newer
+    // Each family's devices see the count change on their next pull. They give back what this server lost (newer
     // log entries, records, photos) and refuse old-key records written after the backup (past `restored_seq`).
     const families = await db
       .update(schema.families)
       .set({ restoreGen: sql`${schema.families.restoreGen} + 1`, restoredSeq: sql`${schema.families.seq}` })
       .returning({ id: schema.families.id });
-    print(`Marked ${families.length} famil${families.length === 1 ? 'y' : 'ies'} as restored. Their phones sync everything again on their next run.`);
+    print(`Marked ${families.length} famil${families.length === 1 ? 'y' : 'ies'} as restored. Their devices sync everything again on their next run.`);
     return;
   }
   if (!command || !familyId || !UUID.test(familyId)) throw new AdminError(USAGE);
@@ -42,18 +42,15 @@ export async function runAdmin(db: Db, entitlements: Entitlements, args: string[
       const e = await entitlements.forDevice(familyId, NOBODY);
       if (!entitlements.hosted) print('Self-hosted server: everyone syncs for free.');
       if (e.trialEndsAt) print(`Trial ${e.trialEndsAt > Date.now() ? 'until' : 'ended'} ${new Date(e.trialEndsAt).toISOString()}`);
-      print(`Slots: ${e.slots} (${e.freeSlots} unused)`);
+      print(`Tier: ${e.tier}, ${e.devices.length} of ${e.deviceLimit ?? 'unlimited'} devices`);
       for (const d of e.devices) print(`  ${d.id}  ${d.access}`);
       print(`Photos: ${(e.photoBytes / 1024 ** 2).toFixed(1)} MB${e.photoLimit ? ` of ${(e.photoLimit / 1024 ** 3).toFixed(0)} GB` : ''}`);
       return;
     }
-    case 'grant-slots': {
-      const n = count === undefined ? 1 : Number(count);
-      if (!Number.isInteger(n) || n < 1 || n > 20) throw new AdminError('n must be a whole number from 1 to 20');
-      await db.insert(schema.purchases).values(
-        Array.from({ length: n }, () => ({ id: `grant:${randomUUID()}`, store: 'grant' as const, kind: 'slot' as const, deviceId: NOBODY, familyId })),
-      );
-      print(`Granted ${n} slot${n === 1 ? '' : 's'} to ${familyId}.`);
+    case 'grant': {
+      if (tier !== 'backup' && tier !== 'family') throw new AdminError(USAGE);
+      await db.insert(schema.purchases).values({ id: `grant:${randomUUID()}`, store: 'grant', kind: tier, deviceId: NOBODY, familyId });
+      print(`Granted ${tier === 'family' ? 'Family' : 'Backup'} to ${familyId}.`);
       return;
     }
     case 'revoke-grants': {
@@ -62,7 +59,7 @@ export async function runAdmin(db: Db, entitlements: Entitlements, args: string[
         .set({ revoked: true })
         .where(and(eq(schema.purchases.familyId, familyId), eq(schema.purchases.store, 'grant'), eq(schema.purchases.revoked, false)))
         .returning({ id: schema.purchases.id });
-      print(`Revoked ${gone.length} granted slot${gone.length === 1 ? '' : 's'}.`);
+      print(`Revoked ${gone.length} grant${gone.length === 1 ? '' : 's'}.`);
       return;
     }
     default:

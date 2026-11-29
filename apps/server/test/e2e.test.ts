@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RECOVERY_SIGNER, fromBase64, newRecoveryWords, recoveryIdentity, toBase64 } from '@subby/shared/crypto';
 import { WebSocket as WsClient } from 'ws';
 import { OPEN_BODY_LIMIT } from '../src/common/bodyGate';
-import { MAX_CLOCK_AHEAD_MS, openRecord, type EntitlementResponse, type PullResponse, type UnlockInUseResponse } from '@subby/shared/sync';
+import { MAX_CLOCK_AHEAD_MS, openRecord, type EntitlementResponse, type FamilyFullResponse, type PullResponse, type PurchaseInUseResponse } from '@subby/shared/sync';
 import { createApp } from '../src/app';
 import { BlobsService } from '../src/blobs/blobs';
 import { PushService } from '../src/push/push';
@@ -207,7 +207,7 @@ describe.skipIf(!reachable)('sync server', () => {
       expect(value('subby_requests{route="unmatched"}')).toBeGreaterThanOrEqual(1);
       expect(value('subby_requests_5xx_total')).toBe(0);
       expect(value('subby_families')).toBeGreaterThanOrEqual(1);
-      expect(value('subby_phones{access="free"}')).toBeGreaterThanOrEqual(2);
+      expect(value('subby_devices{access="free"}')).toBeGreaterThanOrEqual(2);
       for (const id of [a.familyId, a.deviceId, b.deviceId]) expect(text).not.toContain(id);
       expect(text).not.toMatch(/127\.0\.0\.1|wp-login/);
       expect((await fetch(`http://127.0.0.1:${port}/other`)).status).toBe(404);
@@ -1151,16 +1151,20 @@ describe.skipIf(!reachable)('sync server', () => {
     const entitlement = (c: TestClient) => c.request<EntitlementResponse>('GET', '/v1/entitlement');
     const buy = (c: TestClient, store: 'google' | 'apple' | 'test', product: string, token: string, move?: boolean) =>
       c.request<EntitlementResponse>('POST', '/v1/purchases', { store, product, token, move });
-    /** The 409 a phone gets for an unlock another active phone uses. */
-    const inUse = async (promise: Promise<unknown>) => {
+    /** The 409 body a request fails with. */
+    const conflict = async <T>(promise: Promise<unknown>) => {
       const error = await promise.then(
         () => null,
         (e: unknown) => e,
       );
       expect(error).toBeInstanceOf(HttpError);
       expect((error as HttpError).status).toBe(409);
-      return (error as HttpError).body as UnlockInUseResponse;
+      return (error as HttpError).body as T;
     };
+    /** A purchase tied to another family. */
+    const inUse = (promise: Promise<unknown>) => conflict<PurchaseInUseResponse>(promise);
+    /** A join refused: the family has no room. */
+    const full = (promise: Promise<unknown>) => conflict<FamilyFullResponse>(promise);
     const googlePurchase = (c: TestClient, product: string, state = 0) => {
       const token = `token-${randomUUID()}`;
       playPurchases.set(token, { product, purchaseState: state, obfuscatedExternalAccountId: c.deviceId, consumptionState: 0, acknowledgementState: 0 });
@@ -1168,14 +1172,14 @@ describe.skipIf(!reachable)('sync server', () => {
     };
     const appleTransaction = (c: TestClient, product: string, over: object = {}) =>
       apple.sign({ originalTransactionId: String(Math.floor(Math.random() * 1e12)), bundleId: 'baby.subby.app', productId: product, environment: 'Production', appAccountToken: c.deviceId, ...over });
-    /** Moves the family's start (and its phones' joining, keeping their order) `days` back. */
+    /** Moves the family's start (and its devices' joining, keeping their order) `days` back. */
     const ageFamily = async (c: TestClient, days: number) => {
       const [{ created }] = await db`select extract(epoch from now() - created_at) * 1000 as created from families where id = ${c.familyId}`;
       const shift = days * 86_400_000 - Number(created);
       await db`update families set created_at = created_at - make_interval(secs => ${shift / 1000}) where id = ${c.familyId}`;
-      await db`update devices set added_at = added_at - make_interval(secs => ${shift / 1000}), left_locked_at = left_locked_at - make_interval(secs => ${shift / 1000}) where family_id = ${c.familyId}`;
+      await db`update devices set added_at = added_at - make_interval(secs => ${shift / 1000}) where family_id = ${c.familyId}`;
     };
-    /** A new phone joins `a`'s family. */
+    /** A new device joins `a`'s family. */
     const join = async (a: TestClient) => {
       const { qr, secret } = await a.invite();
       const phone = new TestClient(base);
@@ -1188,20 +1192,20 @@ describe.skipIf(!reachable)('sync server', () => {
 
     it('a self-hosted server is free: nothing to buy', async () => {
       const { a } = await pairedFamily();
-      expect(await entitlement(a)).toMatchObject({ access: 'free', trialEndsAt: null, photoLimit: null });
-      await expectStatus(buy(a, 'google', 'sync_unlock', 'x'), 400);
+      expect(await entitlement(a)).toMatchObject({ access: 'free', tier: 'none', deviceLimit: null, trialEndsAt: null, photoLimit: null });
+      await expectStatus(buy(a, 'google', 'sync_family', 'x'), 400);
     });
 
-    it('a new family syncs for 14 days, then 48 hours of grace, then only pulls', async () => {
+    it('a new family syncs for 14 days with up to 10 devices, then 48 hours of grace, then only pulls', async () => {
       const { a, b } = await pairedFamily(base);
       const trial = await entitlement(a);
-      expect(trial.access).toBe('trial');
+      expect(trial).toMatchObject({ access: 'trial', tier: 'none', deviceLimit: 10 });
       expect(trial.trialEndsAt! - Date.now()).toBeGreaterThan(13.9 * 86_400_000);
       expect(trial.photoLimit).toBe(2 * 1024 ** 3);
       await write(a);
 
       await ageFamily(a, 15);
-      expect((await entitlement(a)).access).toBe('grace');
+      expect(await entitlement(a)).toMatchObject({ access: 'grace', deviceLimit: 0 });
       await write(a);
 
       await ageFamily(a, 17);
@@ -1213,52 +1217,14 @@ describe.skipIf(!reachable)('sync server', () => {
       await a.refresh();
     });
 
-    it('leaving and joining again gets no new 48 hours, unless the phone that left had its own unlock', async () => {
-      // A phone without an unlock leaves (or is removed) after the trial: a phone joining then gets no grace.
-      const { a, b } = await pairedFamily(base);
-      await ageFamily(a, 30);
-      await a.removeDevice(b.deviceId);
-      const again = await join(a);
-      expect((await entitlement(again)).access).toBe('readOnly');
-      await expectStatus(write(again), 402);
-
-      // Leaving within a joined phone's 48 hours (a new identity added first, the old one removed after) ends them.
-      const first = await pairedFamily(base);
-      await ageFamily(first.a, 30);
-      const added = await join(first.a);
-      expect((await entitlement(added)).access).toBe('grace');
-      await first.a.removeDevice(first.b.deviceId);
-      expect((await entitlement(added)).access).toBe('readOnly');
-
-      // A phone with its own unlock leaving (a reinstall) doesn't count, nor does one that left over 30 days ago.
-      const owned = await pairedFamily(base);
-      await ageFamily(owned.a, 30);
-      await buy(owned.b, 'google', 'sync_unlock', googlePurchase(owned.b, 'sync_unlock'));
-      await owned.a.removeDevice(owned.b.deviceId);
-      expect((await entitlement(await join(owned.a))).access).toBe('grace');
-
-      const old = await pairedFamily(base);
-      await ageFamily(old.a, 30);
-      await old.a.removeDevice(old.b.deviceId);
-      await ageFamily(old.a, 61);
-      expect((await entitlement(await join(old.a))).access).toBe('grace');
-    });
-
-    it('a phone that joins after the trial gets its own 48 hours', async () => {
-      const { a } = await pairedFamily(base);
-      await ageFamily(a, 30);
-      const late = await join(a);
-      expect((await entitlement(late)).access).toBe('grace');
-      expect((await entitlement(a)).access).toBe('readOnly');
-    });
-
-    it('the trial counts from when a second phone first joins, once', async () => {
-      // Set up alone: 14 days from creating the family, and the second phone's joining starts them over.
+    it('the trial counts from when a second device first joins, once', async () => {
+      // Set up alone: 14 days from creating the family, and the second device's joining starts them over.
       const a = new TestClient(base);
       await a.createFamily();
       expect(await entitlement(a)).toMatchObject({ access: 'trial', trialStartsOnJoin: true });
       await ageFamily(a, 20);
       expect((await entitlement(a)).access).toBe('readOnly');
+      // Joining a family with no room is fine for its first second device: that starts the trial.
       const partner = await join(a);
       const shared = await entitlement(partner);
       expect(shared).toMatchObject({ access: 'trial', trialStartsOnJoin: false });
@@ -1266,92 +1232,118 @@ describe.skipIf(!reachable)('sync server', () => {
       expect((await entitlement(a)).access).toBe('trial');
       await write(a);
 
-      // Only once: the partner leaving and someone joining later doesn't start it again.
-      // (The partner has its own unlock, so the next phone gets its 48 hours: grace, not a trial.)
+      // Only once: after the partner leaves, a family with no room can't take another device.
       await ageFamily(a, 40);
-      await buy(partner, 'google', 'sync_unlock', googlePurchase(partner, 'sync_unlock'));
       await a.removeDevice(partner.deviceId);
       expect((await entitlement(a)).trialStartsOnJoin).toBe(false);
-      expect((await entitlement(await join(a))).access).toBe('grace');
+      expect(await full(join(a))).toMatchObject({ familyFull: true, deviceLimit: 0 });
     });
 
-    it('an own unlock from Google Play, acknowledged, and moved to a new phone by a restore', async () => {
-      const { a } = await pairedFamily(base);
-      await ageFamily(a, 30);
-      const token = googlePurchase(a, 'sync_unlock');
-      expect((await buy(a, 'google', 'sync_unlock', token)).access).toBe('unlock');
-      expect(playPurchases.get(token)!.acknowledgementState).toBe(1);
-      await write(a);
-      // Sending it again changes nothing.
-      expect((await buy(a, 'google', 'sync_unlock', token)).access).toBe('unlock');
-
-      // The same store account on a phone in another family: asked first (that phone stays unnamed), then moved.
-      const other = await pairedFamily(base);
-      await ageFamily(other.a, 30);
-      expect(await inUse(buy(other.a, 'google', 'sync_unlock', token))).toMatchObject({ unlockInUse: true, deviceId: null });
-      expect((await entitlement(a)).access).toBe('unlock');
-      expect((await buy(other.a, 'google', 'sync_unlock', token, true)).access).toBe('unlock');
-      expect((await entitlement(a)).access).toBe('readOnly');
-    });
-
-    it('an unlock in use on a partner’s phone moves only when asked; from a removed phone it just moves', async () => {
-      // Two partners sharing one store account: the second one's "restore" must not lock the first one out.
+    it('Backup unlocks one device, and the upgrade (from another store account) makes it Family', async () => {
       const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
-      const token = googlePurchase(a, 'sync_unlock');
-      await buy(a, 'google', 'sync_unlock', token);
-      expect(await inUse(buy(b, 'google', 'sync_unlock', token))).toMatchObject({ unlockInUse: true, deviceId: a.deviceId });
-      expect((await entitlement(a)).access).toBe('unlock');
-      expect((await entitlement(b)).access).toBe('readOnly');
-
-      expect((await buy(b, 'google', 'sync_unlock', token, true)).access).toBe('unlock');
-      expect((await entitlement(a)).access).toBe('readOnly');
-
-      // b is removed (a lost phone): its unlock moves back without asking.
-      await a.removeDevice(b.deviceId);
-      expect((await buy(a, 'google', 'sync_unlock', token)).access).toBe('unlock');
-    });
-
-    it('gifted slots go to the phones without an unlock, in the order they joined', async () => {
-      const { a, b } = await pairedFamily(base);
-      await ageFamily(a, 30);
-      const unlock = googlePurchase(a, 'sync_unlock');
-      await buy(a, 'google', 'sync_unlock', unlock);
-      const slot = googlePurchase(a, 'sync_slot');
-      const after = await buy(a, 'google', 'sync_slot', slot);
-      expect(playPurchases.get(slot)!.consumptionState).toBe(1);
-      expect(after).toMatchObject({ access: 'unlock', slots: 1, freeSlots: 0 });
+      const backup = googlePurchase(a, 'sync_backup');
+      const after = await buy(a, 'google', 'sync_backup', backup);
+      expect(after).toMatchObject({ access: 'paid', tier: 'backup', deviceLimit: 1 });
+      expect(playPurchases.get(backup)!.acknowledgementState).toBe(1);
+      // The devices that joined first write: b is over the limit.
       expect(after.devices).toEqual([
-        { id: a.deviceId, access: 'unlock' },
-        { id: b.deviceId, access: 'slot' },
+        { id: a.deviceId, access: 'paid' },
+        { id: b.deviceId, access: 'readOnly' },
       ]);
+      await write(a);
+      await expectStatus(write(b), 402);
+      // Sending it again changes nothing.
+      expect((await buy(a, 'google', 'sync_backup', backup)).tier).toBe('backup');
+
+      // The partner pays the other half.
+      const upgrade = googlePurchase(b, 'sync_family_upgrade');
+      expect(await buy(b, 'google', 'sync_family_upgrade', upgrade)).toMatchObject({ access: 'paid', tier: 'family', deviceLimit: 10 });
       await write(b);
+      expect((await entitlement(a)).devices.map((d) => d.access)).toEqual(['paid', 'paid']);
+      await join(a);
+    });
 
-      // Removing b frees its slot.
+    it('a full family refuses another device; removing one makes room', async () => {
+      const { a, b } = await pairedFamily(base);
+      await ageFamily(a, 30);
+      await buy(a, 'google', 'sync_backup', googlePurchase(a, 'sync_backup'));
+      expect(await full(join(a))).toMatchObject({ familyFull: true, deviceLimit: 1 });
+      // Removing the device over the limit leaves a at 1 of 1: still full.
       await a.removeDevice(b.deviceId);
-      expect(await entitlement(a)).toMatchObject({ slots: 1, freeSlots: 1 });
+      expect(await full(join(a))).toMatchObject({ familyFull: true });
+      // Family: room again.
+      await buy(a, 'google', 'sync_family', googlePurchase(a, 'sync_family'));
+      const c = await join(a);
+      expect((await entitlement(c)).access).toBe('paid');
+    });
 
-      // A slot is for the buyer's own family, once.
-      const other = await pairedFamily(base);
-      await expectStatus(buy(other.a, 'google', 'sync_slot', slot), 403);
-      // Without an account id in the purchase, a slot already given to a family can't be given to another.
-      const unmarked = googlePurchase(a, 'sync_slot');
-      delete playPurchases.get(unmarked)!.obfuscatedExternalAccountId;
-      await buy(other.a, 'google', 'sync_slot', unmarked);
-      await expectStatus(buy(a, 'google', 'sync_slot', unmarked), 409);
+    it('recovering a full family may go one over; the recovered device writes once the lost one is gone', async () => {
+      const { a, b } = await pairedFamily(base);
+      const words = newRecoveryWords();
+      await a.setRecovery(words);
+      await ageFamily(a, 30);
+      await buy(a, 'google', 'sync_backup', googlePurchase(a, 'sync_backup'));
+      await a.removeDevice(b.deviceId);
+      // a is lost: a new phone recovers with the words, one over Backup's 1.
+      const phone = new TestClient(base);
+      await phone.recover(words);
+      expect((await entitlement(phone)).access).toBe('readOnly');
+      // Never two over.
+      await expectStatus(new TestClient(base).recover(words), 409);
+      await phone.removeDevice(a.deviceId);
+      expect((await entitlement(phone)).access).toBe('paid');
+      await write(phone);
+    });
+
+    it('a purchase moves to another family only when asked, and at most once a month', async () => {
+      const first = await pairedFamily(base);
+      await ageFamily(first.a, 30);
+      const token = googlePurchase(first.a, 'sync_family');
+      await buy(first.a, 'google', 'sync_family', token);
+
+      // The same store account in another family (a new family, or a partner sharing the account): asked first.
+      const second = await pairedFamily(base);
+      await ageFamily(second.a, 30);
+      const asked = await inUse(buy(second.a, 'google', 'sync_family', token));
+      expect(asked).toMatchObject({ purchaseInUse: true });
+      expect(asked.movableAt).toBeUndefined();
+      expect((await entitlement(first.a)).access).toBe('paid');
+
+      expect((await buy(second.a, 'google', 'sync_family', token, true)).tier).toBe('family');
+      // The family it left: 48 hours from now, then only pulling.
+      expect(await entitlement(first.a)).toMatchObject({ tier: 'none', access: 'grace' });
+      // Straight back: refused for a month.
+      const back = await inUse(buy(first.a, 'google', 'sync_family', token, true));
+      expect(back.movableAt! - Date.now()).toBeGreaterThan(29 * 86_400_000);
+      expect((await entitlement(second.a)).tier).toBe('family');
+    });
+
+    it('a deleted family’s purchase comes back with a restore, checked with the store again', async () => {
+      const { a } = await pairedFamily(base);
+      const token = googlePurchase(a, 'sync_family');
+      await buy(a, 'google', 'sync_family', token);
+      await db`delete from families where id = ${a.familyId}`;
+      expect(await db`select 1 from purchases where id like 'google:%' and family_id = ${a.familyId}`).toHaveLength(0);
+      const later = await pairedFamily(base);
+      await ageFamily(later.a, 30);
+      expect((await buy(later.a, 'google', 'sync_family', token)).tier).toBe('family');
     });
 
     it('refuses pending, cancelled and unknown purchases, and products sent as the wrong kind', async () => {
       const { a } = await pairedFamily(base);
-      await expectStatus(buy(a, 'google', 'sync_unlock', googlePurchase(a, 'sync_unlock', 2)), 409);
-      await expectStatus(buy(a, 'google', 'sync_unlock', googlePurchase(a, 'sync_unlock', 1)), 403);
-      await expectStatus(buy(a, 'google', 'sync_unlock', 'nobody-knows'), 403);
-      await expectStatus(buy(a, 'google', 'sync_slot', googlePurchase(a, 'sync_unlock')), 403);
-      const unlockToken = googlePurchase(a, 'sync_unlock');
-      playPurchases.get(unlockToken)!.anyProduct = true;
-      await expectStatus(buy(a, 'google', 'sync_slot', unlockToken), 403);
-      await buy(a, 'google', 'sync_unlock', unlockToken);
-      await expectStatus(buy(a, 'google', 'sync_other', 'x'), 400);
+      await expectStatus(buy(a, 'google', 'sync_family', googlePurchase(a, 'sync_family', 2)), 409);
+      // Cancelled: refused, and consumed, so the account can buy again.
+      const cancelled = googlePurchase(a, 'sync_family', 1);
+      await expectStatus(buy(a, 'google', 'sync_family', cancelled), 403);
+      expect(playPurchases.get(cancelled)!.consumptionState).toBe(1);
+      await expectStatus(buy(a, 'google', 'sync_family', 'nobody-knows'), 403);
+      await expectStatus(buy(a, 'google', 'sync_backup', googlePurchase(a, 'sync_family')), 403);
+      const familyToken = googlePurchase(a, 'sync_family');
+      playPurchases.get(familyToken)!.anyProduct = true;
+      await expectStatus(buy(a, 'google', 'sync_backup', familyToken), 403);
+      await buy(a, 'google', 'sync_family', familyToken);
+      await expectStatus(buy(a, 'google', 'sync_unlock', 'x'), 400);
     });
 
     it('deletes families no phone has synced for a year, after waking them in the last month', async () => {
@@ -1376,51 +1368,50 @@ describe.skipIf(!reachable)('sync server', () => {
       await expectStatus(a.login(), 404);
     });
 
-    it('a Google refund takes the unlock away (checked hourly)', async () => {
-      const { a } = await pairedFamily(base);
+    it('a Google refund lowers the limit, with 48 hours of grace, and is consumed (checked hourly)', async () => {
+      const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
-      const token = googlePurchase(a, 'sync_unlock');
-      await buy(a, 'google', 'sync_unlock', token);
+      const token = googlePurchase(a, 'sync_family');
+      await buy(a, 'google', 'sync_family', token);
       voided.push(token);
       expect(await hosted.get(Housekeeping).run()).toMatchObject({ refunds: 1 });
-      expect((await entitlement(a)).access).toBe('readOnly');
-      await expectStatus(buy(a, 'google', 'sync_unlock', token), 403);
+      expect((await entitlement(a)).devices.map((d) => d.access)).toEqual(['grace', 'grace']);
+      expect(playPurchases.get(token)!.consumptionState).toBe(1);
+      await db`update families set limit_lowered_at = limit_lowered_at - interval '3 days' where id = ${a.familyId}`;
+      expect((await entitlement(b)).access).toBe('readOnly');
+      await expectStatus(buy(a, 'google', 'sync_family', token), 403);
       voided.length = 0;
     });
 
     it('App Store purchases are checked by their signature; refunds arrive as notifications', async () => {
       const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
-      const unlock = appleTransaction(a, 'sync_unlock');
-      expect((await buy(a, 'apple', 'sync_unlock', unlock)).access).toBe('unlock');
-      const slot = appleTransaction(a, 'sync_slot');
-      expect(await buy(a, 'apple', 'sync_slot', slot)).toMatchObject({ slots: 1 });
-      expect((await entitlement(b)).access).toBe('slot');
+      const family = appleTransaction(a, 'sync_family');
+      expect(await buy(a, 'apple', 'sync_family', family)).toMatchObject({ access: 'paid', tier: 'family' });
+      expect((await entitlement(b)).access).toBe('paid');
 
-      await expectStatus(buy(a, 'apple', 'sync_unlock', appleTransaction(a, 'sync_unlock', { environment: 'Sandbox' })), 403);
-      await expectStatus(buy(a, 'apple', 'sync_unlock', appleTransaction(a, 'sync_unlock', { bundleId: 'com.other' })), 403);
-      await expectStatus(buy(a, 'apple', 'sync_unlock', appleTestSigner().sign({})), 403);
+      await expectStatus(buy(a, 'apple', 'sync_backup', appleTransaction(a, 'sync_backup', { environment: 'Sandbox' })), 403);
+      await expectStatus(buy(a, 'apple', 'sync_backup', appleTransaction(a, 'sync_backup', { bundleId: 'com.other' })), 403);
+      await expectStatus(buy(a, 'apple', 'sync_backup', appleTestSigner().sign({})), 403);
 
-      const id = (jws: string) => JSON.parse(Buffer.from(jws.split('.')[1]!, 'base64url').toString()) as { originalTransactionId: string };
       const notify = (type: string, transaction: string) =>
         fetch(`${base}/v1/purchases/apple/notifications`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ signedPayload: apple.sign({ notificationType: type, data: { signedTransactionInfo: transaction } }) }),
         });
-      expect((await notify('REFUND', slot)).status).toBe(200);
-      expect((await entitlement(b)).access).toBe('readOnly');
-      expect((await notify('REFUND_REVERSED', slot)).status).toBe(200);
-      expect((await entitlement(b)).access).toBe('slot');
-      expect(id(unlock).originalTransactionId).toBeTruthy();
+      expect((await notify('REFUND', family)).status).toBe(200);
+      expect(await entitlement(b)).toMatchObject({ tier: 'none', access: 'grace' });
+      expect((await notify('REFUND_REVERSED', family)).status).toBe(200);
+      expect((await entitlement(b)).access).toBe('paid');
       // Unsigned or foreign notifications are refused.
       const forged = await fetch(`${base}/v1/purchases/apple/notifications`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ signedPayload: appleTestSigner().sign({ notificationType: 'REFUND', data: { signedTransactionInfo: unlock } }) }),
+        body: JSON.stringify({ signedPayload: appleTestSigner().sign({ notificationType: 'REFUND', data: { signedTransactionInfo: family } }) }),
       });
       expect(forged.status).toBe(400);
-      expect((await entitlement(a)).access).toBe('unlock');
+      expect((await entitlement(a)).tier).toBe('family');
     });
 
     it('the test store unlocks without a payment, only where the server allows it', async () => {
@@ -1430,29 +1421,29 @@ describe.skipIf(!reachable)('sync server', () => {
       const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
       const token = `test-${randomUUID()}`;
-      expect((await buy(a, 'test', 'sync_unlock', token)).access).toBe('unlock');
-      expect((await buy(a, 'test', 'sync_slot', `test-${randomUUID()}`)).devices.map((d) => d.access)).toEqual(['unlock', 'slot']);
-      await expectStatus(buy(a, 'test', 'sync_unlock', 'made-up'), 403);
+      expect(await buy(a, 'test', 'sync_backup', token)).toMatchObject({ access: 'paid', tier: 'backup' });
+      expect((await buy(b, 'test', 'sync_family_upgrade', `test-${randomUUID()}`)).devices.map((d) => d.access)).toEqual(['paid', 'paid']);
+      await expectStatus(buy(a, 'test', 'sync_backup', 'made-up'), 403);
+      // The upgrade alone is Family.
       const refunded = await a.request<EntitlementResponse>('POST', '/v1/purchases/test/refund', { token });
-      expect(refunded.access).toBe('slot'); // the slot now goes to a, the first phone without an unlock
-      expect((await entitlement(b)).access).toBe('readOnly');
+      expect(refunded.tier).toBe('family');
     });
 
-    it('the admin command grants slots without a payment, and takes them back', async () => {
+    it('the admin command grants Backup or Family without a payment, and takes it back', async () => {
       const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
       const lines: string[] = [];
       const admin = (...args: string[]) => runAdmin(hosted.get(DB), hosted.get(Entitlements), args, (l) => lines.push(l));
-      await admin('grant-slots', a.familyId, '2');
-      expect((await entitlement(a)).devices.map((d) => d.access)).toEqual(['slot', 'slot']);
+      await admin('grant', a.familyId, 'family');
+      expect((await entitlement(a)).devices.map((d) => d.access)).toEqual(['paid', 'paid']);
       await write(b);
       await admin('status', a.familyId);
-      expect(lines.join('\n')).toContain('Slots: 2 (0 unused)');
+      expect(lines.join('\n')).toContain('Tier: family, 2 of 10 devices');
       await admin('revoke-grants', a.familyId);
-      expect(lines.at(-1)).toBe('Revoked 2 granted slots.');
-      expect((await entitlement(a)).access).toBe('readOnly');
-      await expect(admin('grant-slots', randomUUID())).rejects.toThrow(AdminError);
-      await expect(admin('grant-slots', a.familyId, '0')).rejects.toThrow(AdminError);
+      expect(lines.at(-1)).toBe('Revoked 1 grant.');
+      expect((await entitlement(a)).tier).toBe('none');
+      await expect(admin('grant', randomUUID(), 'family')).rejects.toThrow(AdminError);
+      await expect(admin('grant', a.familyId, 'slot')).rejects.toThrow(AdminError);
       await expect(admin('nonsense')).rejects.toThrow(AdminError);
     });
 

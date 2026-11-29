@@ -24,6 +24,11 @@ export const families = pgTable('families', {
   /** Its rows in `records` and their ciphertext (characters of `data`), kept by each push for the family's caps. */
   recordCount: integer('record_count').notNull().default(0),
   dataBytes: bigint('data_bytes', { mode: 'number' }).notNull().default(0),
+  /**
+   * Hosted payments: when a refund, or a purchase moving to another family, last lowered the family's device limit.
+   * Devices over the limit then get 48 hours of grace, as at the trial's end (`Entitlements`).
+   */
+  limitLoweredAt: timestamp('limit_lowered_at', { withTimezone: true }),
 });
 
 /** The signed, hash-chained membership log, stored verbatim; verified on every append. */
@@ -45,13 +50,8 @@ export const devices = pgTable(
     familyId: uuid('family_id').notNull().references(() => families.id, { onDelete: 'cascade' }),
     signKey: text('sign_key').notNull(),
     active: boolean('active').notNull().default(true),
-    /** When it joined: its grace after the trial counts from here if it joined later (hosted payments). */
+    /** When it joined: the join order decides which devices write within the family's limit (hosted payments). */
     addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
-    /**
-     * When it left (or was removed) without an unlock of its own: a phone joining around then gets no grace after
-     * the trial, so leaving and joining again (a new identity each time) doesn't sync for free (`Entitlements`).
-     */
-    leftLockedAt: timestamp('left_locked_at', { withTimezone: true }),
   },
   // Postgres doesn't index foreign keys by itself: every family lookup (and the cascade on delete) would scan.
   (t) => [index('devices_family_idx').on(t.familyId)],
@@ -145,7 +145,7 @@ export const records = pgTable(
 
 /**
  * Store purchases on the hosted server (PROJECT.md §3), verified with the store. No personal data: a hash of
- * the store's purchase id, the product, and the phone or family it belongs to.
+ * the store's purchase id, the product, the family it's tied to and the device that sent it.
  */
 export const purchases = pgTable(
   'purchases',
@@ -156,14 +156,18 @@ export const purchases = pgTable(
      */
     id: text('id').primaryKey(),
     store: text('store', { enum: ['google', 'apple', 'test', 'grant'] }).notNull(),
-    kind: text('kind', { enum: ['unlock', 'slot'] }).notNull(),
-    /** unlock: the phone using it now (one at a time; a restore moves it). slot: the phone that bought it. */
+    kind: text('kind', { enum: ['backup', 'family', 'upgrade'] }).notNull(),
+    /** The device that sent it (bought or restored it) last. */
     deviceId: uuid('device_id').notNull(),
-    /** slot: the family it was given to (deleted with it). unlock: null, it follows the phone. */
-    familyId: uuid('family_id').references(() => families.id, { onDelete: 'cascade' }),
+    /** The family it unlocks, one at a time; deleted with it (a restore brings it back, checked with the store). */
+    familyId: uuid('family_id')
+      .notNull()
+      .references(() => families.id, { onDelete: 'cascade' }),
+    /** When it last moved here from another family (at most once in `MOVE_INTERVAL_MS`). */
+    movedAt: timestamp('moved_at', { withTimezone: true }),
     /** Refunded or revoked by the store. */
     revoked: boolean('revoked').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('purchases_device_idx').on(t.deviceId), index('purchases_family_idx').on(t.familyId)],
+  (t) => [index('purchases_family_idx').on(t.familyId)],
 );

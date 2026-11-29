@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { PurchaseSchema, productKind, type EntitlementResponse, type UnlockInUseResponse } from '@subby/shared/sync';
+import { DEVICE_LIMITS, MOVE_INTERVAL_MS, PRODUCTS, PurchaseSchema, productKind, type EntitlementResponse, type PurchaseInUseResponse } from '@subby/shared/sync';
 import { CONFIG, type Config } from '../config';
 import { DB, schema, type Db } from '../db/db';
 import { familyTransaction } from '../db/lock';
@@ -26,7 +26,7 @@ import { Auth, DeviceGuard } from '../auth/auth.guard';
 import type { AuthContext } from '../auth/auth.service';
 import { LiveBus } from '../live/live';
 import { Entitlements } from '../sync/entitlements';
-import { AppStore, GooglePlay, PurchasePending, PurchaseRefused, TestStore, testPurchaseId, type Store } from './stores';
+import { AppStore, GooglePlay, PurchaseCancelled, PurchasePending, PurchaseRefused, TestStore, testPurchaseId, type Store } from './stores';
 
 /** Google keeps voided purchases for 30 days; the first check after a start looks that far back. */
 const VOIDED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -51,11 +51,10 @@ export class PurchasesService {
   }
 
   /**
-   * Records a purchase made (or restored) on this phone, after the store confirms it.
-   * - An unlock follows the phone that sends it: a restore on a new phone moves it there (one phone at a time). If
-   *   another active phone uses it, it moves only with `move` (409 `UnlockInUseResponse` otherwise), so a partner
-   *   sharing the store account can't take it from the other phone without being asked.
-   * - A slot belongs to the buyer's family, for good. Sending it again is fine; from another family it's refused.
+   * Records a purchase made (or restored) on this device, after the store confirms it, for this device's family.
+   * A purchase unlocks one family at a time: sending it again from the same family changes nothing; one tied to
+   * another family (an earlier one, or a partner sharing the store account) moves only with `move` (409
+   * `PurchaseInUseResponse` otherwise, never naming that family), and at most once in `MOVE_INTERVAL_MS`.
    */
   async record(auth: AuthContext, purchase: z.infer<typeof PurchaseSchema>): Promise<EntitlementResponse> {
     if (this.config.mode !== 'hosted') throw new BadRequestException('Sync is free on this server: nothing to buy');
@@ -72,79 +71,93 @@ export class PurchasesService {
       const outcome = e instanceof PurchasePending ? 'pending' : e instanceof PurchaseRefused ? 'refused' : 'error';
       this.metrics.count(`purchase_${purchase.store}_${outcome}`);
       if (e instanceof PurchasePending) throw new ConflictException(e.message);
+      // A refunded Google purchase the device still shows as owned: consumed, so the account can buy it again.
+      if (e instanceof PurchaseCancelled && this.google) await this.google.consume(purchase.product, purchase.token).catch((c: unknown) => logError('Couldn’t consume a cancelled purchase', c));
       if (e instanceof PurchaseRefused) throw new ForbiddenException(e.message);
       throw e;
     }
-    // A slot is bought for this phone's family, so it must come from this phone (an unlock may be restored anywhere).
-    if (kind === 'slot' && verified.accountId && verified.accountId !== auth.deviceId) {
-      throw new ForbiddenException('This purchase was made on another phone');
-    }
 
-    const outcome = await familyTransaction(this.db, auth.familyId, async (tx): Promise<{ movedFrom?: string; inUse?: string | null } | null> => {
+    const now = Date.now();
+    const outcome = await familyTransaction(this.db, auth.familyId, async (tx): Promise<{ movedFrom?: string; inUse?: number } | null> => {
       const [existing] = await tx.select().from(schema.purchases).where(eq(schema.purchases.id, verified.id));
       if (existing?.revoked) throw new ForbiddenException('This purchase was refunded');
       if (existing && existing.kind !== kind) throw new BadRequestException('This purchase is for another product');
       if (!existing) {
-        await tx.insert(schema.purchases).values({
-          id: verified.id,
-          store: purchase.store,
-          kind,
-          deviceId: auth.deviceId,
-          familyId: kind === 'slot' ? auth.familyId : null,
-        });
+        await tx.insert(schema.purchases).values({ id: verified.id, store: purchase.store, kind, deviceId: auth.deviceId, familyId: auth.familyId });
         return null;
       }
-      if (kind === 'slot') {
-        if (existing.familyId !== auth.familyId) throw new ConflictException('This purchase was already given to another family');
-        return null;
+      if (existing.familyId === auth.familyId) return null;
+      const movableAt = existing.movedAt ? existing.movedAt.getTime() + MOVE_INTERVAL_MS : 0;
+      if (!purchase.move || now < movableAt) return { inUse: movableAt };
+      const before = await this.entitlements.tier(existing.familyId, tx);
+      await tx.update(schema.purchases).set({ familyId: auth.familyId, deviceId: auth.deviceId, movedAt: new Date(now) }).where(eq(schema.purchases.id, verified.id));
+      // The family it left may have fewer devices now: those over its limit get their 48 hours from here.
+      if (DEVICE_LIMITS[await this.entitlements.tier(existing.familyId, tx)] < DEVICE_LIMITS[before]) {
+        await tx.update(schema.families).set({ limitLoweredAt: new Date(now) }).where(eq(schema.families.id, existing.familyId));
       }
-      if (existing.deviceId === auth.deviceId) return null;
-      if (!purchase.move) {
-        const [holder] = await tx
-          .select({ familyId: schema.devices.familyId })
-          .from(schema.devices)
-          .where(and(eq(schema.devices.id, existing.deviceId), eq(schema.devices.active, true)));
-        // Another family's phone stays unnamed: only a phone in this family is told which one.
-        if (holder) return { inUse: holder.familyId === auth.familyId ? existing.deviceId : null };
-      }
-      await tx.update(schema.purchases).set({ deviceId: auth.deviceId }).where(eq(schema.purchases.id, verified.id));
-      return { movedFrom: existing.deviceId };
+      return { movedFrom: existing.familyId };
     });
 
-    // Stored first, so a failure here only means the store is told again next time. Finished even when the unlock
-    // stays where it is: it's a real, recorded purchase, and Google refunds one left unacknowledged.
-    await store.finish(purchase.product, purchase.token, kind).catch((e: unknown) => logError('Couldn’t finish a purchase with the store', e));
+    // Stored first, so a failure here only means the store is told again next time. Finished even when it stays in
+    // the other family: it's a real, recorded purchase, and Google refunds one left unacknowledged.
+    await store.finish(purchase.product, purchase.token).catch((e: unknown) => logError('Couldn’t finish a purchase with the store', e));
     if (outcome?.inUse !== undefined) {
-      const body: UnlockInUseResponse = { statusCode: 409, message: 'This unlock is in use on another phone', unlockInUse: true, deviceId: outcome.inUse };
+      const body: PurchaseInUseResponse = {
+        statusCode: 409,
+        message: 'This purchase unlocks another family',
+        purchaseInUse: true,
+        ...(outcome.inUse > now ? { movableAt: outcome.inUse } : {}),
+      };
       throw new ConflictException(body);
     }
     this.live.publish(auth.familyId, { type: 'entitlement' });
-    if (outcome?.movedFrom) await this.notifyDevices([outcome.movedFrom]);
+    if (outcome?.movedFrom) this.live.publish(outcome.movedFrom, { type: 'entitlement' });
     return this.entitlements.forDevice(auth.familyId, auth.deviceId);
   }
 
-  /** Marks purchases refunded (or no longer), and tells the families affected. */
+  /**
+   * Marks purchases refunded (or no longer), and tells the families affected. A refund that lowers a family's limit
+   * gives the devices over it 48 hours from now.
+   */
   async setRevoked(ids: string[], revoked: boolean) {
-    if (!ids.length) return 0;
-    const changed = await this.db
-      .update(schema.purchases)
-      .set({ revoked })
-      .where(and(inArray(schema.purchases.id, ids), eq(schema.purchases.revoked, !revoked)))
-      .returning({ deviceId: schema.purchases.deviceId, familyId: schema.purchases.familyId });
-    for (const familyId of new Set(changed.flatMap((c) => (c.familyId ? [c.familyId] : [])))) this.live.publish(familyId, { type: 'entitlement' });
-    await this.notifyDevices(changed.filter((c) => !c.familyId).map((c) => c.deviceId));
-    return changed.length;
+    if (!ids.length) return [];
+    const changed = await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .update(schema.purchases)
+        .set({ revoked })
+        .where(and(inArray(schema.purchases.id, ids), eq(schema.purchases.revoked, !revoked)))
+        .returning({ id: schema.purchases.id, kind: schema.purchases.kind, familyId: schema.purchases.familyId });
+      const families = [...new Set(rows.map((c) => c.familyId))];
+      if (revoked && families.length) await tx.update(schema.families).set({ limitLoweredAt: new Date() }).where(inArray(schema.families.id, families));
+      return rows;
+    });
+    for (const familyId of new Set(changed.map((c) => c.familyId))) this.live.publish(familyId, { type: 'entitlement' });
+    return changed;
   }
 
-  /** Hourly (Housekeeping): Google has no push for refunds without Pub/Sub, so it's asked. */
+  /**
+   * Hourly (Housekeeping): Google has no push for refunds without Pub/Sub, so it's asked. Each refunded purchase is
+   * consumed too, so the buyer's account can buy it again (Play keeps a refunded one-time product "owned").
+   */
   async checkVoided(now = Date.now()) {
     if (!this.google || this.config.mode !== 'hosted') return 0;
     // Google refuses a start more than 30 days back, judged when the request arrives: an hour inside it, or the first
     // check after a start would be refused every hour.
     const since = this.voidedCheckedAt ? this.voidedCheckedAt - 60 * 60 * 1000 : now - VOIDED_WINDOW_MS + 60 * 60 * 1000;
-    const ids = await this.google.voidedSince(since);
+    const voided = await this.google.voidedSince(since);
     this.voidedCheckedAt = now;
-    return this.setRevoked(ids, true);
+    const changed = await this.setRevoked(
+      voided.map((v) => v.id),
+      true,
+    );
+    // Google names no product: ours from the row, else (its family deleted since) each product in turn.
+    const kinds = new Map(changed.map((c) => [c.id, c.kind]));
+    for (const v of voided) {
+      const kind = kinds.get(v.id);
+      const products = kind ? [PRODUCTS[kind]] : Object.values(PRODUCTS);
+      for (const product of products) await this.google.consume(product, v.token).catch((e: unknown) => logError('Couldn’t consume a refunded purchase', e));
+    }
+    return changed.length;
   }
 
   /** App Store Server Notifications V2 (set as the server URL in App Store Connect). */
@@ -160,11 +173,6 @@ export class PurchasesService {
     if (change) await this.setRevoked([change.id], change.revoked);
   }
 
-  private async notifyDevices(deviceIds: string[]) {
-    if (!deviceIds.length) return;
-    const families = await this.db.select({ familyId: schema.devices.familyId }).from(schema.devices).where(inArray(schema.devices.id, deviceIds));
-    for (const familyId of new Set(families.map((f) => f.familyId))) this.live.publish(familyId, { type: 'entitlement' });
-  }
 }
 
 @Controller('v1')

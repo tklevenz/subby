@@ -58,10 +58,10 @@ export class Housekeeping implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Hosted only (D5, LAUNCH.md S4): a family no phone has synced for `INACTIVE_DELETE_DAYS` is deleted with all its
-   * data, gifted slots included (the website and the app's warning say so). From `INACTIVE_WARN_DAYS` its
-   * phones get a sync push each week: a phone that's still installed syncs, and that keeps the family. (Phones
-   * also warn themselves then, with a local notification each sync schedules.)
+   * Hosted only (D5, LAUNCH.md S4): a family no device has synced for `INACTIVE_DELETE_DAYS` is deleted with all its
+   * data, its purchase records included (a restore brings them back, checked with the store). From
+   * `INACTIVE_WARN_DAYS` its devices get a sync push each week: a device that's still installed syncs, and that keeps
+   * the family. (Devices also warn themselves then, with a local notification each sync schedules.)
    */
   private async inactiveFamilies(now: number) {
     if (this.config.mode !== 'hosted') return { pinged: 0, deleted: 0 };

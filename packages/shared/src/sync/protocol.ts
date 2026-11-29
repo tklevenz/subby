@@ -238,76 +238,98 @@ export type RegisterPushResponse = { kept: boolean };
 // --- payments (hosted Subby Sync only; PROJECT.md §3) ---------------------------------------------------
 
 /**
- * Store product ids, the same on Google Play and the App Store. `unlock`: this phone's own, non-consumable,
- * restorable on the same store account. `slot`: a consumable gifted to the family, used by a phone without one.
+ * Store product ids, the same on Google Play and the App Store. All non-consumable, bought once per store account
+ * and tied to one family at a time (PROJECT.md §3). `backup`: a family of 1 device. `family`: up to 10.
+ * `upgrade`: Backup → Family (offered only to a family with Backup; it counts as Family on its own).
  */
-export const PRODUCTS = { unlock: 'sync_unlock', slot: 'sync_slot' } as const;
+export const PRODUCTS = { backup: 'sync_backup', family: 'sync_family', upgrade: 'sync_family_upgrade' } as const;
 export type ProductKind = keyof typeof PRODUCTS;
 export const productKind = (product: string): ProductKind | null =>
-  product === PRODUCTS.unlock ? 'unlock' : product === PRODUCTS.slot ? 'slot' : null;
+  (Object.keys(PRODUCTS) as ProductKind[]).find((k) => PRODUCTS[k] === product) ?? null;
 
-/** A family syncs fully for this long, from when its second phone first joined (from its creation while alone). */
+/** What a family has bought: its best purchase. */
+export type Tier = 'none' | 'backup' | 'family';
+export const tierOf = (kinds: Iterable<ProductKind>): Tier => {
+  let tier: Tier = 'none';
+  for (const k of kinds) {
+    if (k === 'family' || k === 'upgrade') return 'family';
+    tier = 'backup';
+  }
+  return tier;
+};
+/** How many devices a family may have, by tier, after the trial. */
+export const DEVICE_LIMITS: Record<Tier, number> = { none: 0, backup: 1, family: 10 };
+/** During the trial a family may have this many devices. */
+export const TRIAL_DEVICE_LIMIT = 10;
+
+/** A family syncs fully for this long, from when its second device first joined (from its creation while alone). */
 export const TRIAL_MS = 14 * 24 * 60 * 60 * 1000;
-/** After the trial (or after joining, if later), a phone without an unlock still syncs for this long. */
+/** When the trial ends, or a refund or move lowers the limit, devices over the limit still sync for this long. */
 export const GRACE_MS = 48 * 60 * 60 * 1000;
+/** A purchase moves to another family at most once in this long (so families can't take turns with one). */
+export const MOVE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
 /** Photo storage per family on the hosted server. */
 export const HOSTED_PHOTO_BYTES = 2 * 1024 ** 3;
 /**
- * Hosted only (D5): a family with no phone syncing for this long is deleted from the server, gifted slots included.
- * The server wakes its phones a month before; each phone also warns itself then, with a local notification
- * scheduled after every sync, in case it can't be woken (`INACTIVE_WARN_DAYS`).
+ * Hosted only (D5): a family with no device syncing for this long is deleted from the server (a restore brings its
+ * purchases back). The server wakes its devices a month before; each device also warns itself then, with a local
+ * notification scheduled after every sync, in case it can't be woken (`INACTIVE_WARN_DAYS`).
  */
 export const INACTIVE_DELETE_DAYS = 365;
 export const INACTIVE_WARN_DAYS = INACTIVE_DELETE_DAYS - 30;
 
 /**
- * POST /v1/purchases: a store purchase made on this phone (or restored). `token` is Google's purchase token, or
+ * POST /v1/purchases: a store purchase made on this device (or restored). `token` is Google's purchase token, or
  * Apple's signed StoreKit 2 transaction (`jwsRepresentation`). `test`: a pretend store for development, only
  * on servers started with TEST_PURCHASES=1 (`GET /v1/info` says `testPurchases`); its tokens are made up by the app.
  */
 export const PurchaseSchema = z.object({
   store: z.enum(['google', 'apple', 'test']),
-  product: z.enum([PRODUCTS.unlock, PRODUCTS.slot]),
+  product: z.enum([PRODUCTS.backup, PRODUCTS.family, PRODUCTS.upgrade]),
   token: z.string().min(1).max(16_384),
-  /** An unlock another active phone uses: take it from that phone anyway (asked first, see `UnlockInUseResponse`). */
+  /** A purchase tied to another family: move it to this one (asked first, see `PurchaseInUseResponse`). */
   move: z.boolean().optional(),
 });
 
 /**
- * 409 from POST /v1/purchases: this store account's unlock is used by another active phone (a partner sharing the
- * Apple ID or Google account, or this phone's own entry from before a reinstall). Nothing moved; sending it again
- * with `move: true` moves it. `deviceId`: that phone, when it's in the same family (else null).
+ * 409 from POST /v1/purchases: the purchase is tied to another family (this store account bought it there: an
+ * earlier family, or a partner sharing the account). Nothing moved; sending it again with `move: true` moves it,
+ * unless it moved within `MOVE_INTERVAL_MS` (`movedTooRecently`, with when it may move again).
  */
-export type UnlockInUseResponse = { statusCode: 409; message: string; unlockInUse: true; deviceId: string | null };
+export type PurchaseInUseResponse = { statusCode: 409; message: string; purchaseInUse: true; movableAt?: number };
+
+/** 409 from POST /v1/log: an `add` would take the family over its device limit. */
+export type FamilyFullResponse = { statusCode: 409; message: string; familyFull: true; deviceLimit: number };
 
 /**
- * Why a phone may sync: `free` (a self-hosted server), `trial`, its own `unlock`, a family `slot`, or `grace`.
- * `readOnly`: it pulls but can't push until it's unlocked.
+ * Why a device may sync: `free` (a self-hosted server), `trial`, `paid` (within the family's limit), or `grace`.
+ * `readOnly`: it pulls but can't push until there's room (an upgrade, or a device removed).
  */
-export type SyncAccess = 'free' | 'trial' | 'unlock' | 'slot' | 'grace' | 'readOnly';
+export type SyncAccess = 'free' | 'trial' | 'paid' | 'grace' | 'readOnly';
 
-/** GET /v1/entitlement: this phone's access and the family's, for the unlock screens. */
+/** GET /v1/entitlement: this device's access and the family's, for the unlock screens. */
 export type EntitlementResponse = {
   access: SyncAccess;
+  /** What the family bought ('none' on a self-hosted server). */
+  tier: Tier;
+  /** How many devices the family may have now (the trial's 10 during it). Null: unlimited (self-hosted). */
+  deviceLimit: number | null;
   /** Null on a self-hosted server (no trial, nothing to pay). */
   trialEndsAt: number | null;
   /**
-   * Hosted: no second phone has joined yet, so when one first does, the trial runs 14 days from then (the trial
-   * counts from sharing, not from setting up). Missing from older servers.
+   * Hosted: no second device has joined yet, so when one first does, the trial runs 14 days from then (the trial
+   * counts from sharing, not from setting up).
    */
-  trialStartsOnJoin?: boolean;
-  /** When this phone's grace ends (it applies only without an unlock or slot). */
+  trialStartsOnJoin: boolean;
+  /** When this device's grace ends (only while it's over the limit after the trial or a refund). */
   graceEndsAt: number | null;
-  /** Gifted slots the family has, and how many no phone uses yet. */
-  slots: number;
-  freeSlots: number;
-  /** Every active phone and what lets it sync (`trial`/`grace`/`readOnly` for one without an unlock or slot). */
+  /** Every active device, in join order, and what lets it sync. */
   devices: { id: string; access: SyncAccess }[];
   /** Photo storage used and allowed (null: unlimited). */
   photoBytes: number;
   photoLimit: number | null;
-  /** Days without any phone syncing after which the server deletes the family (null: never; self-hosted, older servers). */
-  inactiveDays?: number | null;
+  /** Days without any device syncing after which the server deletes the family (null: never; self-hosted). */
+  inactiveDays: number | null;
 };
 
 // --- live (WebSocket /v1/live, the token in `Authorization: Bearer …`; older apps send `?token=`) -------

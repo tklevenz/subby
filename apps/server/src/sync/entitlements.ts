@@ -1,28 +1,47 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, sum } from 'drizzle-orm';
-import { GRACE_MS, HOSTED_PHOTO_BYTES, INACTIVE_DELETE_DAYS, TRIAL_MS, type EntitlementResponse, type SyncAccess } from '@subby/shared/sync';
+import { and, asc, eq, sum } from 'drizzle-orm';
+import {
+  DEVICE_LIMITS,
+  GRACE_MS,
+  HOSTED_PHOTO_BYTES,
+  INACTIVE_DELETE_DAYS,
+  TRIAL_DEVICE_LIMIT,
+  TRIAL_MS,
+  tierOf,
+  type EntitlementResponse,
+  type FamilyFullResponse,
+  type SyncAccess,
+  type Tier,
+} from '@subby/shared/sync';
 import { CONFIG, type Config } from '../config';
 import { DB, schema, type Db, type Tx } from '../db/db';
 
-/**
- * A phone joining after the trial gets no grace if a phone without its own unlock left the family from this long
- * before it joined until its grace would end: leaving and joining again makes a new identity each time, which
- * would otherwise sync for free, 48 hours at a time.
- */
-export const REJOIN_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/** 402: this device is over its family's limit, and its grace is over; it can still pull. The app shows the unlock screen. */
+export const notUnlocked = () => new HttpException({ statusCode: 402, message: 'This device needs Subby Sync unlocked to write' }, 402);
 
-/** 402: this phone's trial and grace are over and it has no unlock; it can still pull. The app shows the unlock screen. */
-export const notUnlocked = () => new HttpException({ statusCode: 402, message: 'This phone needs Subby Sync unlocked to write' }, 402);
+/** 409: an `add` would take the family over its device limit. */
+export const familyFull = (deviceLimit: number) => {
+  const body: FamilyFullResponse = { statusCode: 409, message: 'This family has no room for another device', familyFull: true, deviceLimit };
+  return new HttpException(body, 409);
+};
 
 type DeviceAccess = { id: string; access: SyncAccess; graceEndsAt: number | null };
 
+export type FamilyAccess = {
+  tier: Tier;
+  /** Null: unlimited (self-hosted). */
+  deviceLimit: number | null;
+  trialEndsAt: number | null;
+  trialStartsOnJoin: boolean;
+  devices: DeviceAccess[];
+};
+
 /**
- * Who may sync (PROJECT.md §3). Self-hosted servers: everyone, always. Hosted: a family's phones sync during its
- * 14-day trial (from when a second phone first joined); after it, each phone needs its own unlock or one of the
- * family's gifted slots. Slots go to the phones without an unlock in the order they joined, so a removed phone's
- * slot passes on by itself. A phone
- * without either still syncs for 48 h after the trial (or after joining, if later; not after joining around when a
- * phone without its own unlock left, `REJOIN_WINDOW_MS`), then only pulls.
+ * Who may sync (PROJECT.md §3). Self-hosted servers: everyone, always. Hosted: a family syncs with up to 10 devices
+ * during its 14-day trial (from when a second device first joined); after it, with as many as its purchases allow
+ * (Backup 1, Family or the upgrade 10, none 0). The devices that joined first write; the others only pull, after
+ * 48 hours of grace from the trial's end or from a refund or move that lowered the limit (not for a device that
+ * joined after that). Joining over the limit is refused (`roomFor`), except by the recovery key.
  */
 @Injectable()
 export class Entitlements {
@@ -35,85 +54,86 @@ export class Entitlements {
     return this.config.mode === 'hosted';
   }
 
+  /** The family's tier from its purchases that weren't refunded. */
+  async tier(familyId: string, db: Db | Tx = this.db): Promise<Tier> {
+    const rows = await db
+      .select({ kind: schema.purchases.kind })
+      .from(schema.purchases)
+      .where(and(eq(schema.purchases.familyId, familyId), eq(schema.purchases.revoked, false)));
+    return tierOf(rows.map((r) => r.kind));
+  }
+
   /**
-   * Every active phone's access, in join order, plus the family's trial and slots. The trial runs from when the
-   * family's second phone first joined (removed ones count, so it starts once), or from its creation while a phone
-   * is alone: sharing is what the trial is for, and a parent setting up sync days before the partner joins
+   * Every active device's access, in join order, plus the family's tier, limit and trial. The trial runs from when
+   * the family's second device first joined (removed ones count, so it starts once), or from its creation while a
+   * device is alone: sharing is what the trial is for, and a parent setting up sync days before the partner joins
    * shouldn't lose those days.
    */
-  async family(familyId: string, now = Date.now()) {
-    const [family] = await this.db.select({ createdAt: schema.families.createdAt }).from(schema.families).where(eq(schema.families.id, familyId));
-    // Removed phones too (few per family): when the second one joined, and who left without an unlock.
-    const all = await this.db
-      .select({ id: schema.devices.id, addedAt: schema.devices.addedAt, active: schema.devices.active, leftLockedAt: schema.devices.leftLockedAt })
+  async family(familyId: string, now = Date.now(), db: Db | Tx = this.db): Promise<FamilyAccess> {
+    const [family] = await db
+      .select({ createdAt: schema.families.createdAt, limitLoweredAt: schema.families.limitLoweredAt })
+      .from(schema.families)
+      .where(eq(schema.families.id, familyId));
+    // Removed devices too (few per family): when the second one joined.
+    const all = await db
+      .select({ id: schema.devices.id, addedAt: schema.devices.addedAt, active: schema.devices.active })
       .from(schema.devices)
       .where(eq(schema.devices.familyId, familyId))
       .orderBy(asc(schema.devices.addedAt), asc(schema.devices.id));
     const members = all.filter((d) => d.active);
     if (!this.hosted || !family) {
       return {
+        tier: 'none',
+        deviceLimit: null,
         trialEndsAt: null,
         trialStartsOnJoin: false,
-        slots: 0,
-        freeSlots: 0,
         devices: members.map((m): DeviceAccess => ({ id: m.id, access: 'free', graceEndsAt: null })),
       };
     }
     const trialStartsOnJoin = all.length < 2;
     const trialEndsAt = Math.max(family.createdAt.getTime(), all[1]?.addedAt.getTime() ?? 0) + TRIAL_MS;
-    const unlocked = new Set(
-      members.length
-        ? (
-            await this.db
-              .select({ deviceId: schema.purchases.deviceId })
-              .from(schema.purchases)
-              .where(
-                and(
-                  eq(schema.purchases.kind, 'unlock'),
-                  eq(schema.purchases.revoked, false),
-                  inArray(
-                    schema.purchases.deviceId,
-                    members.map((m) => m.id),
-                  ),
-                ),
-              )
-          ).map((p) => p.deviceId)
-        : [],
-    );
-    const slots = await this.db.$count(
-      schema.purchases,
-      and(eq(schema.purchases.familyId, familyId), eq(schema.purchases.kind, 'slot'), eq(schema.purchases.revoked, false)),
-    );
-    // When phones left after the trial without their own unlock.
-    const leftLocked = all.flatMap((d) => (!d.active && d.leftLockedAt && d.leftLockedAt.getTime() >= trialEndsAt ? [d.leftLockedAt.getTime()] : []));
-    const joinGrace = (joined: number) =>
-      joined <= trialEndsAt || !leftLocked.some((at) => at >= joined - REJOIN_WINDOW_MS && at <= joined + GRACE_MS);
-    let left = slots;
-    const devices = members.map((m): DeviceAccess => {
-      if (unlocked.has(m.id)) return { id: m.id, access: 'unlock', graceEndsAt: null };
-      if (left > 0) {
-        left--;
-        return { id: m.id, access: 'slot', graceEndsAt: null };
-      }
-      const joined = m.addedAt.getTime();
-      // No grace: it ended when the phone joined, after the trial, so it's read-only right away.
-      const graceEndsAt = joinGrace(joined) ? Math.max(trialEndsAt, joined) + GRACE_MS : joined;
-      return { id: m.id, access: now < trialEndsAt ? 'trial' : now < graceEndsAt ? 'grace' : 'readOnly', graceEndsAt };
+    const tier = await this.tier(familyId, db);
+    const inTrial = now < trialEndsAt;
+    const paidLimit = DEVICE_LIMITS[tier];
+    // Devices over the limit get grace from when the limit last went down: the trial's end, or a refund or move.
+    const loweredAt = Math.max(trialEndsAt, family.limitLoweredAt?.getTime() ?? 0);
+    const graceEndsAt = loweredAt + GRACE_MS;
+    const devices = members.map((m, i): DeviceAccess => {
+      // Within what the family bought: paid, also during the trial (a Backup family's second device is on trial).
+      if (i < paidLimit) return { id: m.id, access: 'paid', graceEndsAt: null };
+      if (inTrial && i < TRIAL_DEVICE_LIMIT) return { id: m.id, access: 'trial', graceEndsAt: null };
+      // Joined after the limit went down (by the recovery key, the only way over it): no grace.
+      if (inTrial || m.addedAt.getTime() > loweredAt) return { id: m.id, access: 'readOnly', graceEndsAt: null };
+      return { id: m.id, access: now < graceEndsAt ? 'grace' : 'readOnly', graceEndsAt };
     });
-    return { trialEndsAt, trialStartsOnJoin, slots, freeSlots: left, devices };
+    return { tier, deviceLimit: inTrial ? Math.max(TRIAL_DEVICE_LIMIT, paidLimit) : paidLimit, trialEndsAt, trialStartsOnJoin, devices };
   }
 
-  /** GET /v1/entitlement, for one phone. */
+  /**
+   * Inside the family's locked transaction, before an `add`: whether the family has room for one more device.
+   * The recovery key may take it one over (never further): it can only add, so a family that lost its only device
+   * (Backup's limit is 1) could otherwise never recover. The recovered device then removes the lost one.
+   */
+  async roomFor(familyId: string, tx: Tx, { recovery = false } = {}): Promise<{ ok: true } | { ok: false; deviceLimit: number }> {
+    if (!this.hosted) return { ok: true };
+    const { deviceLimit, devices, trialStartsOnJoin } = await this.family(familyId, Date.now(), tx);
+    const limit = deviceLimit ?? Infinity;
+    // The family's first second device always may: it starts the sharing trial (and the 10 that come with it).
+    if (trialStartsOnJoin || devices.length < limit || (recovery && devices.length <= limit)) return { ok: true };
+    return { ok: false, deviceLimit: limit };
+  }
+
+  /** GET /v1/entitlement, for one device. */
   async forDevice(familyId: string, deviceId: string, now = Date.now()): Promise<EntitlementResponse> {
     const f = await this.family(familyId, now);
     const me = f.devices.find((d) => d.id === deviceId);
     return {
       access: me?.access ?? (this.hosted ? 'readOnly' : 'free'),
+      tier: f.tier,
+      deviceLimit: f.deviceLimit,
       trialEndsAt: f.trialEndsAt,
       trialStartsOnJoin: f.trialStartsOnJoin,
       graceEndsAt: me?.graceEndsAt ?? null,
-      slots: f.slots,
-      freeSlots: f.freeSlots,
       devices: f.devices.map(({ id, access }) => ({ id, access })),
       photoBytes: await this.photoBytes(familyId),
       photoLimit: this.hosted ? HOSTED_PHOTO_BYTES : null,
@@ -121,7 +141,7 @@ export class Entitlements {
     };
   }
 
-  /** Whether this phone may write (push records, upload photos). Pulling is always allowed. */
+  /** Whether this device may write (push records, upload photos). Pulling is always allowed. */
   async canSync(familyId: string, deviceId: string, now = Date.now()): Promise<boolean> {
     if (!this.hosted) return true;
     const { devices } = await this.family(familyId, now);
