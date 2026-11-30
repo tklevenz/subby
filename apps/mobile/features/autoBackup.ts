@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
+import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { Directory, File, Paths } from 'expo-file-system';
 import { count, max } from 'drizzle-orm';
@@ -55,14 +56,33 @@ export const autoBackupKey = (): BackupKey | null => backupKeyFromText(SecureSto
 export const autoBackupNeedsKey = (s = settings()) => Boolean(s?.on && s.encrypted && !autoBackupKey());
 
 /**
+ * A setup in progress: deriving the key from a passphrase takes a while on a phone (scrypt in JS), so onboarding
+ * goes on meanwhile and the Backup screen shows how far it is. Null when none is running.
+ */
+export const useAutoBackupSetup = create<{ progress: number | null }>(() => ({ progress: null }));
+
+/**
  * Turns automatic backups on, with a passphrase (encrypted) or null (plain), and makes the first one. Also how the
  * passphrase changes or goes. The first time on this install, an automatic backup already here (one the phone's
  * backup restored, not restored into the app) is kept aside as `older` rather than replaced by the new ones.
  */
-export async function setUpAutoBackup(passphrase: string | null, onProgress?: (p: number) => void) {
+export async function setUpAutoBackup(passphrase: string | null) {
   const before = settings();
-  if (passphrase) await SecureStore.setItemAsync(KEY, backupKeyToText(await deriveBackupKey(passphrase, onProgress)), KEY_OPTIONS);
-  else await SecureStore.deleteItemAsync(KEY, KEY_OPTIONS);
+  if (passphrase) {
+    useAutoBackupSetup.setState({ progress: 0 });
+    let shown = 0;
+    try {
+      const key = await deriveBackupKey(passphrase, (p) => {
+        // Whole percents only: scrypt reports far more often than the screen needs.
+        if (Math.floor(p * 100) === shown) return;
+        shown = Math.floor(p * 100);
+        useAutoBackupSetup.setState({ progress: p });
+      });
+      await SecureStore.setItemAsync(KEY, backupKeyToText(key), KEY_OPTIONS);
+    } finally {
+      useAutoBackupSetup.setState({ progress: null });
+    }
+  } else await SecureStore.deleteItemAsync(KEY, KEY_OPTIONS);
   if (!before) await keepFoundBackup();
   await save({
     on: true,

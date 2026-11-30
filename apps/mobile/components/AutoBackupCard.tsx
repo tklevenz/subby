@@ -2,7 +2,7 @@ import { t } from '@subby/shared/i18n';
 import React, { useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { errorMessage } from '../features/errorMessage';
-import { autoBackupNeedsKey, googleBackupHealth, runAutoBackup, setUpAutoBackup, turnOffAutoBackup } from '../features/autoBackup';
+import { autoBackupNeedsKey, googleBackupHealth, runAutoBackup, setUpAutoBackup, turnOffAutoBackup, useAutoBackupSetup } from '../features/autoBackup';
 import { googleBackup } from '../modules/subby-backup';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { formatDayInline, useFormatTime, useNow } from '../store/timeHelpers';
@@ -34,7 +34,9 @@ export function AutoBackupCard() {
   const [error, setError] = useState<string | null>(null);
   const passphrase = usePassphrase();
   const when = useWhen();
-  const needsKey = autoBackupNeedsKey(auto);
+  const deriving = useAutoBackupSetup((s) => s.progress);
+  // While a key is being derived (onboarding started it, or a change here), there's no key yet: not "paused".
+  const needsKey = deriving === null && autoBackupNeedsKey(auto);
 
   const work = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -77,6 +79,7 @@ export function AutoBackupCard() {
         {on && !needsKey ? <Status /> : null}
       </View>
 
+      {deriving !== null ? <Note className="ml-1">{t('autoBackup.deriving', { percent: Math.round(deriving * 100) })}</Note> : null}
       {needsKey ? <Note warn className="ml-1">{t('autoBackup.needsKey')}</Note> : null}
 
       {asking ? (

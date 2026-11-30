@@ -179,13 +179,17 @@ const MAGIC = utf8ToBytes('KLBK');
 const SALT_BYTES = 16;
 const HEADER_BYTES = MAGIC.length + 4 + SALT_BYTES;
 
-/** scrypt N = 2^15, r = 8 (32 MB): a second or so on a phone, per guess. The parameters travel in the header. */
+/** scrypt N = 2^15, r = 8 (32 MB): seconds on a phone (pure JS on Hermes), per guess. The parameters travel in the header. */
 export const BACKUP_KDF = { logN: 15, r: 8, p: 1 };
 
 export const isEncryptedBackup = (bytes: Uint8Array) => bytes.length >= HEADER_BYTES && MAGIC.every((b, i) => bytes[i] === b);
 
+// scryptAsync pauses with setTimeout(0) every `asyncTick` ms. On React Native each pause waits about a frame, so at
+// noble's 10 ms more than half the time went to waiting (minutes on a phone); 100 ms still updates progress often.
+const SCRYPT_TICK_MS = 100;
+
 const deriveKey = (passphrase: string, salt: Uint8Array, kdf: typeof BACKUP_KDF, onProgress?: (p: number) => void) =>
-  scryptAsync(utf8ToBytes(passphrase.normalize('NFKC')), salt, { N: 2 ** kdf.logN, r: kdf.r, p: kdf.p, dkLen: 32, onProgress });
+  scryptAsync(utf8ToBytes(passphrase.normalize('NFKC')), salt, { N: 2 ** kdf.logN, r: kdf.r, p: kdf.p, dkLen: 32, onProgress, asyncTick: SCRYPT_TICK_MS });
 
 /**
  * A passphrase's key with the header that names its salt and scrypt parameters. Derived once and kept (automatic

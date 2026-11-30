@@ -4,8 +4,7 @@ import { Platform, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ChildForm from '../components/ChildForm';
-import { Button, LinkButton, Lead, LoaderBlock } from '../components/ui';
-import { SubLoader } from '../components/brand/loaders';
+import { Button, LinkButton, Lead } from '../components/ui';
 import { SubTile } from '../components/brand/Sub';
 import { PassphraseFields, usePassphrase } from '../components/PassphraseFields';
 import { useChildStore, type ChildInput } from '../store/useChildStore';
@@ -17,12 +16,13 @@ import { afterOnboarding } from '../features/afterOnboarding';
 import { errorMessage } from '../features/errorMessage';
 
 /**
- * First run: the first child, then keeping the log safe (automatic backups, with a passphrase or not, and setting
- * up sync for a partner). The child is added only at the end: once one exists, the route guard switches to the tabs.
+ * First run: the first child, then automatic backups (with a passphrase or not), then sync for a partner (or not
+ * now). The child is added only at the end: once one exists, the route guard switches to the tabs.
  */
 export default function Onboarding() {
   const insets = useSafeAreaInsets();
   const [child, setChild] = useState<ChildInput | null>(null);
+  const [step, setStep] = useState<'child' | 'backup' | 'share'>('child');
 
   return (
     <ScreenScroll
@@ -31,10 +31,16 @@ export default function Onboarding() {
     >
       <SubTile size={64} />
       {/* Hidden, not unmounted, while on the next step: Back finds the form as it was left. */}
-      <View style={{ display: child ? 'none' : 'flex' }}>
-        <FirstChild onNext={setChild} />
+      <View style={{ display: step === 'child' ? 'flex' : 'none' }}>
+        <FirstChild
+          onNext={(input) => {
+            setChild(input);
+            setStep('backup');
+          }}
+        />
       </View>
-      {child ? <KeepSafe child={child} onBack={() => setChild(null)} /> : null}
+      {child && step === 'backup' ? <KeepSafe child={child} onBack={() => setStep('child')} onNext={() => setStep('share')} /> : null}
+      {child && step === 'share' ? <Share child={child} /> : null}
     </ScreenScroll>
   );
 }
@@ -76,30 +82,13 @@ function FoundBackup() {
   );
 }
 
-function KeepSafe({ child, onBack }: { child: ChildInput; onBack: () => void }) {
-  const addChild = useChildStore((s) => s.addChild);
-  const setSetting = useSettingsStore((s) => s.set);
+/** Step 2: automatic backups, with a passphrase or not. The key is derived in the background (it takes a while). */
+function KeepSafe({ child, onBack, onNext }: { child: ChildInput; onBack: () => void; onNext: () => void }) {
   const passphrase = usePassphrase();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const finish = async (withPassphrase: boolean, thenSync = false) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await setUpAutoBackup(withPassphrase ? passphrase.passphrase : null);
-      if (thenSync) afterOnboarding.openSync = true;
-      const added = await addChild(child);
-      await setSetting('activeChildId', added.id);
-      // The guard swaps to the tabs now; the first real backup (with the child) runs on.
-      void runAutoBackup({ force: true }).catch(() => {});
-    } catch (e) {
-      setError(errorMessage(e));
-      setBusy(false);
-    }
+  const choose = (withPassphrase: boolean) => {
+    void setUpAutoBackup(withPassphrase ? passphrase.passphrase : null).catch(() => {});
+    onNext();
   };
-
-  if (busy) return <LoaderBlock loader={<SubLoader />} label={t('onboarding.settingUp')} />;
   return (
     <>
       <Text accessibilityRole="header" className="text-3xl font-bold text-ink mt-4">
@@ -107,18 +96,46 @@ function KeepSafe({ child, onBack }: { child: ChildInput; onBack: () => void }) 
       </Text>
       <Lead className="mt-2">{t(Platform.OS === 'ios' ? 'onboarding.safeLeadIos' : 'onboarding.safeLeadAndroid')}</Lead>
       <PassphraseFields state={passphrase} label={t('backup.passphrase')} emptyHint={t('autoBackup.passphraseHint')} />
-      <Button label={t('onboarding.safeOn')} onPress={() => void finish(true)} disabled={!passphrase.valid} />
-      <LinkButton label={t('onboarding.safeSkip')} onPress={() => void finish(false)} />
-      {error ? <Text className="text-red-soft text-sm mt-3">{error}</Text> : null}
-
-      <Text className="text-ink-faint text-center mt-8">{t('onboarding.sharing')}</Text>
-      <Button
-        label={t('onboarding.setUpSync')}
-        variant="ghost"
-        onPress={() => void finish(passphrase.valid, true)}
-        disabled={!passphrase.ready}
-      />
+      <Button label={t('onboarding.safeOn')} onPress={() => choose(true)} disabled={!passphrase.valid} />
+      <LinkButton label={t('onboarding.safeSkip')} onPress={() => choose(false)} />
       <LinkButton label={t('common.back')} onPress={onBack} />
+    </>
+  );
+}
+
+/** Step 3: sync for a partner, or not now. Adds the child, which ends onboarding (the guard swaps to the tabs). */
+function Share({ child }: { child: ChildInput }) {
+  const addChild = useChildStore((s) => s.addChild);
+  const setSetting = useSettingsStore((s) => s.set);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const finish = async (thenSync: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (thenSync) afterOnboarding.openSync = true;
+      const added = await addChild(child);
+      await setSetting('activeChildId', added.id);
+      // With the child in it now (a backup set up without a passphrase is already on; one with a passphrase backs
+      // up once its key is ready).
+      void runAutoBackup({ force: true }).catch(() => {});
+    } catch (e) {
+      afterOnboarding.openSync = false;
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Text accessibilityRole="header" className="text-3xl font-bold text-ink mt-4">
+        {t('onboarding.sharing')}
+      </Text>
+      <Lead className="mt-2">{t('onboarding.shareLead')}</Lead>
+      <Button label={t('onboarding.setUpSync')} onPress={() => void finish(true)} disabled={busy} />
+      <LinkButton label={t('onboarding.notNow')} onPress={() => void finish(false)} disabled={busy} busy={busy} />
+      {error ? <Text className="text-red-soft text-sm mt-3">{error}</Text> : null}
     </>
   );
 }
