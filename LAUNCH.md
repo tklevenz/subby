@@ -168,7 +168,9 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
   - Encrypted with a passphrase set up in onboarding (a new second step, "Keep {name}'s log safe", which also offers setting up sync); skippable, then unencrypted with a warning in Settings. Only a derived key is kept (SecureStore, this device only), so background runs need no passphrase.
   - Android: our own backup rules (Google took only shared preferences, so a lost phone lost the log) and a backup agent that notes when Google last backed Subby up; the Backup screen warns when that looks off (no API says whether backup is on). iOS has nothing to show.
   - A fresh install that finds the file (Google restored it) offers it in onboarding.
-  - Plan: `~/.claude/plans/` (2026-11-30 session); build notes go here as it lands.
+  - **Code done 2026-11-30:** `features/autoBackup.ts` (files in `Documents/backups/`, fingerprint, hourly/daily, the `subby-auto-backup` task, photos left out past 20 MB, a found backup kept aside), `deriveBackupKey`/`encryptBackupWithKey` (shared), `plugins/withAutoBackup` + `modules/subby-backup` (rules and agent), onboarding's second step, the Backup screen's section, Settings (Automatic/Manual), diagnostics. Tests: shared key, `autoBackup.test.ts`.
+  - **Left: device pass** on the Pixel 7 (a test phone; uninstalling is fine there): onboarding with and without a passphrase, a backup after leaving the app, `bmgr backupnow` and the Google line, uninstall and reinstall from Play (the found backup in onboarding, restore with the passphrase, automatic backups on again), "Set up sync" from onboarding. The iOS simulator: onboarding and the section (no Google line). Then the family devices, once the user says so (the backup rules change: check their data is still there).
+  - **Left:** a native-speaker look at the new `autoBackup.*` and `onboarding.safe*` texts (REVIEW_KEYS); the privacy policy (L1) and website (O5) saying backups go into the phone's own backup.
 
 ## Operations
 

@@ -25,7 +25,7 @@
 - Resolve a stored reference with `photoFile(ref)` (`Image` sources, sharing) or the helpers here; older rows holding a full path use its last part, so no migration.
 
 ## Backup (`app/backup.tsx`, `features/backup.ts`)
-Settings → Backup & restore; also linked from onboarding, not route-guarded.
+Settings → Backup & restore (automatic backups on top, then the manual file); also linked from onboarding, not route-guarded.
 - Back up: everything on the phone into one file.
   - Android saves straight to the public Downloads folder through the local native module `modules/subby-downloads` (MediaStore, Android 10+, no permission; autolinked, so changing it needs a prebuild). Android's folder picker doesn't allow Downloads itself.
   - iOS opens the share sheet, which has "Save to Files".
@@ -33,6 +33,16 @@ Settings → Backup & restore; also linked from onboarding, not route-guarded.
 - Restore: pick a file with `File.pickFileAsync` (no document-picker package), preview, then merge in one transaction. Restored rows are `pending`, so they sync.
 - The screen waits a frame before working (`nextFrame`), since zip and the transaction are synchronous and would block the loader. Without children (a fresh install) only Restore is shown.
 - An import ref already used by another row here is dropped from the restored row.
+
+## Automatic backups (`features/autoBackup.ts`, LAUNCH.md P5)
+- The same file as a manual backup (`buildBackup`), in `Documents/backups/`: `subby-auto.subby` (encrypted) or `.zip` (plain), the one before as `subby-auto-prev.*`, and on a fresh install's first setup any backup already there (the phone's backup restored it) kept aside as `subby-auto-older.*`. Written to `-new` first, then moved into place.
+- Where it goes from there: Google's backup on Android (our rules, `plugins/withAutoBackup`; expo-secure-store's own rules are off and took only shared preferences, so the database never left the phone: its key is in the Keystore), iCloud's on iOS (Documents is in it).
+- When: leaving the app after changes, at most hourly (`AFTER_CHANGES_MS`); opening it, if the last is a day old; the `subby-auto-backup` background task (daily, registered while on). Nothing changed (row counts and newest `updatedAt` of children and logs, the fingerprint), no backup. One at a time (`runAutoBackup` queues).
+- Passphrase: `setUpAutoBackup(passphrase | null)` derives the key once (`deriveBackupKey`) into SecureStore `kl.autoBackupKey` (after first unlock, not this-device-only, so an iCloud restore keeps it); the passphrase itself is never stored. Encrypted but no key here (a new phone): `needsKey`, nothing written (never quietly plain) until it's set again.
+- Over 20 MB (Google keeps 25 MB per app and skips the app past it), photos are left out (`photosLeftOut`).
+- Turning it off deletes the files and the key, so the phone's backup doesn't keep bringing back an old copy.
+- Restoring: onboarding offers a found backup first (`findAutoBackup`), opening `/backup?auto=1` (`openBackupFile`); after the restore, automatic backups are set up again with the passphrase just typed (the settings table didn't come back: the database isn't in Google's backup).
+- Android also shows when Google last took it: `modules/subby-backup`'s backup agent notes `lastBackupAt`, `restoredAt` and `quotaExceededAt` (apps can't ask whether backup is on), and `googleBackupHealth` reads "off" after 3 days without one. Test with `adb shell bmgr backupnow baby.subby.app`.
 
 ## Reminders (`features/reminders/scheduler.ts`)
 - expo-notifications, local only. `useReminderSync` (in `_layout`) re-plans on log/child/settings changes and app foreground, debounced and serialized.

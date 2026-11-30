@@ -34,5 +34,10 @@ Team `L33LRKM2NX`, automatic signing.
 ## Background tasks
 Background tasks don't run headless in dev-client builds (the headless runtime can't load the bundle from Metro). Test them in a release build. Release builds block `http://`, so test against an https server, or temporarily allow cleartext in the generated manifest.
 
+## Local modules and Auto Backup (Android)
+- `modules/subby-downloads` (Downloads via MediaStore) and `modules/subby-backup` (the backup agent) are autolinked from `modules/`: changing them needs a prebuild. Compile one alone with `./gradlew :subby-backup:compileReleaseKotlin`.
+- `plugins/withAutoBackup.js` sets `android:backupAgent`, `fullBackupOnly` and our rule files (`res/xml/subby_*_rules.xml`); expo-secure-store's are off (`configureAndroidBackup: false`). After a prebuild, the manifest should show those and no `secure_store_*` rules.
+- Testing Google's backup on a test phone (the Pixel 7, never the family's): `adb shell bmgr enabled`, `adb shell bmgr backupnow baby.subby.app` (the Backup screen's Google line then says today). A restore happens when the app is installed from Play on a phone with that Google account's backup.
+
 ## Toolchain (Android)
 JDK 17, Android SDK 36, build-tools 36.0.0, NDK 27.1.12297006 (Gradle fetches the NDK). `JAVA_HOME` and `ANDROID_HOME` must be set.
