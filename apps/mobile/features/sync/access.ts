@@ -44,7 +44,7 @@ export const canWrite = () => useAccessStore.getState().entitlement?.access !== 
 /** Each sync run: reads this device's access. An older server without payments is `free`. */
 export async function refreshEntitlement(api: SyncSession) {
   try {
-    const entitlement = await api.request<EntitlementResponse>('GET', '/v1/entitlement');
+    const entitlement = fromOlderServer(await api.request<EntitlementResponse | OlderEntitlement>('GET', '/v1/entitlement'));
     const testPurchases = entitlement.access !== 'free' ? Boolean((await checkServer(api.server)).testPurchases) : false;
     useAccessStore.setState({ entitlement, testPurchases });
     if (entitlement.access === 'free' || testPurchases) return;
@@ -62,6 +62,32 @@ export async function refreshEntitlement(api: SyncSession) {
     }
     throw e;
   }
+}
+
+/**
+ * A server from before family unlocks (LAUNCH.md P4) answers per phone: its own `unlock` or a gifted `slot`, and no
+ * tier or limit. Read as paid, with the family's tier from them and no limit (that server enforces none), so the
+ * screens never meet an access they don't know. Until the official server runs P4; then this can go.
+ */
+type OlderEntitlement = Omit<EntitlementResponse, 'access' | 'devices' | 'tier' | 'deviceLimit' | 'trialStartsOnJoin' | 'inactiveDays'> & {
+  access: string;
+  devices: { id: string; access: string }[];
+  trialStartsOnJoin?: boolean;
+  inactiveDays?: number | null;
+};
+function fromOlderServer(e: EntitlementResponse | OlderEntitlement): EntitlementResponse {
+  if ('tier' in e) return e;
+  const paid = (a: string): SyncAccess => (a === 'unlock' || a === 'slot' ? 'paid' : (a as SyncAccess));
+  const devices = e.devices.map((d) => ({ id: d.id, access: paid(d.access) }));
+  return {
+    ...e,
+    access: paid(e.access),
+    tier: devices.some((d) => d.access === 'paid') ? 'family' : 'none',
+    deviceLimit: null,
+    trialStartsOnJoin: e.trialStartsOnJoin ?? false,
+    devices,
+    inactiveDays: e.inactiveDays ?? null,
+  };
 }
 
 const FREE: EntitlementResponse = {

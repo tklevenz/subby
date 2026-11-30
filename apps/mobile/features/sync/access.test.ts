@@ -77,6 +77,19 @@ describe('refreshEntitlement', () => {
     await expect(access.refreshEntitlement(session(() => { throw new SyncHttpError(500, 'down'); }))).rejects.toThrow('down');
   });
 
+  it('reads a server from before family unlocks: its own unlocks and gifts as paid, no limit', async () => {
+    const old = { access: 'slot', trialEndsAt: 1, graceEndsAt: null, slots: 1, freeSlots: 0, devices: [{ id: 'a', access: 'unlock' }, { id: 'b', access: 'slot' }, { id: 'c', access: 'readOnly' }], photoBytes: 0, photoLimit: 1 };
+    await access.refreshEntitlement(session((_, path) => (path === '/v1/entitlement' ? old : {})));
+    expect(useAccessStore.getState().entitlement).toMatchObject({
+      access: 'paid',
+      tier: 'family',
+      deviceLimit: null,
+      trialStartsOnJoin: false,
+      inactiveDays: null,
+      devices: [{ id: 'a', access: 'paid' }, { id: 'b', access: 'paid' }, { id: 'c', access: 'readOnly' }],
+    });
+  });
+
   it('asks no store on a free (self-hosted) server', async () => {
     await access.refreshEntitlement(hosted('free', 'https://sync.example.org'));
     expect(store.storePrices).not.toHaveBeenCalled();
