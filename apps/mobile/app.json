@@ -60,7 +60,12 @@
         }
       ],
       "expo-status-bar",
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
+      ],
       "expo-sharing",
       [
         "expo-iap",
@@ -113,6 +118,7 @@
         }
       ],
       "./plugins/withSceneLifecycle",
+      "./plugins/withAutoBackup",
       [
         "expo-build-properties",
         {
