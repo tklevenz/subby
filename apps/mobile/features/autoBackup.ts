@@ -1,0 +1,210 @@
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { Directory, File, Paths } from 'expo-file-system';
+import { count, max } from 'drizzle-orm';
+import { DAY_MS, HOUR_MS } from '@subby/shared';
+import { backupKeyFromText, backupKeyToText, deriveBackupKey, type BackupKey } from '@subby/shared/domain/backup';
+import type * as BackgroundTaskModule from 'expo-background-task';
+import type * as TaskManagerModule from 'expo-task-manager';
+import { db, schema } from '../db/client';
+import { useSettingsStore, type AutoBackupSettings } from '../store/useSettingsStore';
+import { buildBackup } from './backup';
+import { optionalModule } from './optionalModule';
+
+/**
+ * Automatic backups (LAUNCH.md P5): the same file as a manual backup, written into the app's own storage, where the
+ * phone's backup takes it (Google's on Android, through our backup rules; iCloud's on iOS). After changes when the
+ * app goes to the background (at most hourly), when it opens (if the last is a day old) and from a daily background
+ * task. With a passphrase, only the key derived from it is kept, so none of these need it.
+ */
+
+/** Frozen: the folder and names are what a restored phone looks for, and what the Android backup rules include. */
+export const AUTO_BACKUP_DIR = 'backups';
+const NAME = 'subby-auto';
+/** Frozen: background task names. */
+export const AUTO_BACKUP_TASK = 'subby-auto-backup';
+/** Frozen SecureStore key. Not "this device only": an iCloud restore brings the database back, and this with it. */
+const KEY = 'kl.autoBackupKey';
+const KEY_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+
+/** Google's backup keeps 25 MB per app and skips the app entirely past it: bigger than this, photos stay out. */
+export const AUTO_BACKUP_MAX_BYTES = 20 * 1024 ** 2;
+/** Leaving the app backs up what changed, at most this often. */
+export const AFTER_CHANGES_MS = HOUR_MS;
+/** Opening the app, or the background task: a backup if the last one is this old (and something changed). */
+export const DAILY_MS = DAY_MS;
+
+const TaskManager = optionalModule(() => require('expo-task-manager') as typeof TaskManagerModule, 'expo-go');
+const BackgroundTask = optionalModule(() => require('expo-background-task') as typeof BackgroundTaskModule, 'expo-go');
+
+type Ext = 'subby' | 'zip';
+type Slot = 'current' | 'prev' | 'older' | 'new';
+const folder = () => new Directory(Paths.document, AUTO_BACKUP_DIR);
+const fileOf = (slot: Slot, ext: Ext) => new File(folder(), `${NAME}${slot === 'current' ? '' : `-${slot}`}.${ext}`);
+const SLOTS: Slot[] = ['current', 'prev', 'older', 'new'];
+const EXTS: Ext[] = ['subby', 'zip'];
+
+const settings = () => useSettingsStore.getState().autoBackup;
+const save = (next: AutoBackupSettings | null) => useSettingsStore.getState().set('autoBackup', next);
+
+/** The key automatic backups are encrypted with, or null (none set up, or lost: a restore onto a new phone). */
+export const autoBackupKey = (): BackupKey | null => backupKeyFromText(SecureStore.getItem(KEY, KEY_OPTIONS));
+
+/** Encrypted automatic backups, but no key on this phone: they wait for the passphrase (`setUpAutoBackup`). */
+export const autoBackupNeedsKey = (s = settings()) => Boolean(s?.on && s.encrypted && !autoBackupKey());
+
+/**
+ * Turns automatic backups on, with a passphrase (encrypted) or null (plain), and makes the first one. Also how the
+ * passphrase changes or goes. The first time on this install, an automatic backup already here (one the phone's
+ * backup restored, not restored into the app) is kept aside as `older` rather than replaced by the new ones.
+ */
+export async function setUpAutoBackup(passphrase: string | null, onProgress?: (p: number) => void) {
+  const before = settings();
+  if (passphrase) await SecureStore.setItemAsync(KEY, backupKeyToText(await deriveBackupKey(passphrase, onProgress)), KEY_OPTIONS);
+  else await SecureStore.deleteItemAsync(KEY, KEY_OPTIONS);
+  if (!before) await keepFoundBackup();
+  await save({
+    on: true,
+    encrypted: passphrase !== null,
+    since: before?.on ? before.since : Date.now(),
+    lastAt: before?.lastAt ?? null,
+    fingerprint: null,
+    photosLeftOut: false,
+  });
+  await registerAutoBackupTask();
+  return runAutoBackup({ force: true });
+}
+
+/** Turns them off: the files and the key go too, so the phone's backup doesn't keep restoring an old copy. */
+export async function turnOffAutoBackup() {
+  const before = settings();
+  await save(before ? { ...before, on: false, fingerprint: null } : { on: false, encrypted: false, since: Date.now(), lastAt: null, fingerprint: null, photosLeftOut: false });
+  await SecureStore.deleteItemAsync(KEY, KEY_OPTIONS);
+  for (const slot of SLOTS) for (const ext of EXTS) removeFile(fileOf(slot, ext));
+  await unregisterAutoBackupTask();
+}
+
+export type AutoBackupRun = 'off' | 'needsKey' | 'unchanged' | 'tooSoon' | 'done';
+
+/**
+ * Backs up if automatic backups are on, something changed since the last one, and the last is at least `minAgeMs`
+ * old (`force`: now, whatever changed). One at a time: a second call waits for the first and then decides.
+ */
+export function runAutoBackup({ force = false, minAgeMs = 0 }: { force?: boolean; minAgeMs?: number } = {}): Promise<AutoBackupRun> {
+  const next = running.then(() => backUp(force, minAgeMs));
+  running = next.catch(() => {});
+  return next;
+}
+let running: Promise<unknown> = Promise.resolve();
+
+async function backUp(force: boolean, minAgeMs: number): Promise<AutoBackupRun> {
+  const s = settings();
+  if (!s?.on) return 'off';
+  const key = s.encrypted ? autoBackupKey() : null;
+  if (s.encrypted && !key) return 'needsKey'; // never quietly plain
+  const fingerprint = await currentFingerprint();
+  if (!force && fingerprint === s.fingerprint) return 'unchanged';
+  if (!force && s.lastAt !== null && Date.now() - s.lastAt < minAgeMs) return 'tooSoon';
+
+  let built = await buildBackup({ encrypt: key });
+  const photosLeftOut = built.bytes.length > AUTO_BACKUP_MAX_BYTES && built.photos > 0;
+  if (photosLeftOut) built = await buildBackup({ encrypt: key, photos: false });
+
+  const ext: Ext = key ? 'subby' : 'zip';
+  const dir = folder();
+  dir.create({ idempotent: true, intermediates: true });
+  // Written next to the current one first, so a failure halfway never leaves a broken backup in its place.
+  const fresh = fileOf('new', ext);
+  removeFile(fresh);
+  fresh.create();
+  fresh.write(built.bytes);
+  const current = fileOf('current', ext);
+  if (current.exists) {
+    removeFile(fileOf('prev', ext));
+    await current.move(fileOf('prev', ext));
+  }
+  await fresh.move(fileOf('current', ext));
+  // The other kind (before the passphrase was set or removed) would sit there readable, or never be updated.
+  for (const slot of ['current', 'prev', 'new'] as const) removeFile(fileOf(slot, ext === 'subby' ? 'zip' : 'subby'));
+
+  const latest = settings() ?? s;
+  await save({ ...latest, lastAt: Date.now(), fingerprint, photosLeftOut });
+  return 'done';
+}
+
+/** Rows and the newest edit (tombstones bump `updatedAt`): equal means nothing to back up. */
+async function currentFingerprint() {
+  const part = async (table: typeof schema.childrenTable | typeof schema.logsTable) => {
+    const [row] = await db.select({ n: count(), newest: max(table.updatedAt) }).from(table);
+    return `${row?.n ?? 0}:${row?.newest ?? 0}`;
+  };
+  return `${await part(schema.childrenTable)}/${await part(schema.logsTable)}`;
+}
+
+export type FoundBackup = { file: File; at: number | null; encrypted: boolean };
+
+/**
+ * An automatic backup on this phone: the phone's own backup brought it back to a fresh install (or the app's data
+ * was lost). The newest first: current, then the one before, then one kept aside.
+ */
+export function findAutoBackup(): FoundBackup | null {
+  for (const slot of ['current', 'prev', 'older'] as const) {
+    for (const ext of EXTS) {
+      const file = fileOf(slot, ext);
+      if (file.exists) return { file, at: file.modificationTime ?? null, encrypted: ext === 'subby' };
+    }
+  }
+  return null;
+}
+
+async function keepFoundBackup() {
+  for (const ext of EXTS) {
+    const current = fileOf('current', ext);
+    if (!current.exists) continue;
+    removeFile(fileOf('older', ext));
+    await current.move(fileOf('older', ext));
+  }
+}
+
+function removeFile(file: File) {
+  try {
+    if (file.exists) file.delete();
+  } catch {
+    // already gone
+  }
+}
+
+// --- when ------------------------------------------------------------------------------------------------------
+
+/** Root layout: a backup when leaving the app after changes (hourly at most), and when opening it a day later. */
+export function useAutoBackup(ready: boolean) {
+  useEffect(() => {
+    if (!ready) return;
+    const quietly = (minAgeMs: number) => void runAutoBackup({ minAgeMs }).catch(() => {});
+    quietly(DAILY_MS);
+    if (settings()?.on) void registerAutoBackupTask().catch(() => {});
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') quietly(AFTER_CHANGES_MS);
+      else if (state === 'active') quietly(DAILY_MS);
+    });
+    return () => sub.remove();
+  }, [ready]);
+}
+
+/** The daily background run, while automatic backups are on (the OS decides when; at best once a day). */
+export async function registerAutoBackupTask() {
+  if (!TaskManager || !BackgroundTask) return;
+  if ((await BackgroundTask.getStatusAsync()) !== BackgroundTask.BackgroundTaskStatus.Available) return;
+  if (!(await TaskManager.isTaskRegisteredAsync(AUTO_BACKUP_TASK))) await BackgroundTask.registerTaskAsync(AUTO_BACKUP_TASK, { minimumInterval: 24 * 60 });
+}
+
+async function unregisterAutoBackupTask() {
+  if (!TaskManager || !BackgroundTask) return;
+  if (await TaskManager.isTaskRegisteredAsync(AUTO_BACKUP_TASK)) await BackgroundTask.unregisterTaskAsync(AUTO_BACKUP_TASK);
+}
+
+/** For diagnostics: whether the daily task is registered. */
+export async function autoBackupTaskRegistered() {
+  return Boolean(TaskManager && (await TaskManager.isTaskRegisteredAsync(AUTO_BACKUP_TASK)));
+}

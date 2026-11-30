@@ -21,7 +21,8 @@ Procedures are skills in `.agents/skills/<name>/SKILL.md`: `native-build`, `serv
 
 ## Frozen identifiers (changing them breaks existing data)
 - The `subby/…` crypto labels (signatures, the device log, sealed keys, records, and the recovery words' identity, pinned by its test vector).
-- The `subby:` QR prefix, `BACKUP_FORMAT = 'subby-backup'` (`readBackup` also accepts the old `kindred-log-backup`; keep that), `subby.db` and the `kl.*` SecureStore keys, the `subby` URL scheme, the background task names.
+- The `subby:` QR prefix, `BACKUP_FORMAT = 'subby-backup'` (`readBackup` also accepts the old `kindred-log-backup`; keep that), `subby.db` and the `kl.*` SecureStore keys, the `subby` URL scheme, the background task names (`subby-sync-periodic`, `subby-sync-push`, `subby-auto-backup`).
+- Automatic backups: the `backups/subby-auto*.subby|zip` files and `kl.autoBackupKey` (a restored phone looks for them; the Android backup rules include that folder).
 - On the server: the `subby-sync` service id and the `subby` Postgres user and database.
 - The package id **`baby.subby.app`** (Android package and iOS bundle id). Never change it again after the first store release.
 

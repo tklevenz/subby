@@ -35,6 +35,21 @@ export type Settings = {
    * and the user said no. The holder's device id (`other` for a phone in another family): not offered again for it.
    */
   unlockOfferDeclined: string | null;
+  /** Device-local: automatic backups into the app's storage (`features/autoBackup`); null until chosen. */
+  autoBackup: AutoBackupSettings | null;
+};
+
+export type AutoBackupSettings = {
+  on: boolean;
+  /** With a passphrase: the key derived from it is in SecureStore (`kl.autoBackupKey`), never the passphrase. */
+  encrypted: boolean;
+  /** When automatic backups were turned on (the Google check waits a few days for its first backup). */
+  since: number;
+  lastAt: number | null;
+  /** Row counts and newest edit at the last backup: nothing changed, no new backup. */
+  fingerprint: string | null;
+  /** The last backup was too big for the phone's backup with photos (Google keeps 25 MB per app): it has none. */
+  photosLeftOut: boolean;
 };
 
 export type SyncSettings = {
@@ -101,6 +116,7 @@ const DEFAULTS: Settings = {
   sync: null,
   shareNudge: null,
   unlockOfferDeclined: null,
+  autoBackup: null,
 };
 
 interface SettingsState extends Settings {

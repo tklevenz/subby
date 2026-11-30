@@ -7,11 +7,13 @@ import { notePhoto, type Child, type LogEntry } from '@subby/shared';
 import {
   decryptBackup,
   encryptBackup,
+  encryptBackupWithKey,
   isEncryptedBackup,
   makeBackup,
   planRestore,
   readBackup,
   type BackupContents,
+  type BackupKey,
   type RestorePlan,
 } from '@subby/shared/domain/backup';
 import { db, schema } from '../db/client';
@@ -33,7 +35,7 @@ export const savesToDownloads = downloads !== null;
  * Without a passphrase it's a plain zip. Returns the saved file's name in Downloads, if it went there.
  */
 export async function saveBackup(passphrase: string | null, onProgress?: (p: number) => void) {
-  const { bytes, ...counts } = await buildBackup(passphrase, onProgress);
+  const { bytes, ...counts } = await buildBackup({ encrypt: passphrase, onProgress });
   const name = `subby-backup-${toIsoDate(Date.now())}.${passphrase ? 'subby' : 'zip'}`;
   const mimeType = passphrase ? 'application/octet-stream' : 'application/zip';
   const file = new File(Paths.cache, name);
@@ -52,11 +54,23 @@ export async function saveBackup(passphrase: string | null, onProgress?: (p: num
   }
 }
 
-async function buildBackup(passphrase: string | null, onProgress?: (p: number) => void) {
+/**
+ * Everything on this phone as a backup file's bytes: plain, or encrypted with a passphrase (scrypt each time) or a
+ * key derived from one before (automatic backups). Without `photos`, the photo references stay but not the files.
+ */
+export async function buildBackup({
+  encrypt,
+  photos: withPhotos = true,
+  onProgress,
+}: {
+  encrypt: string | BackupKey | null;
+  photos?: boolean;
+  onProgress?: (p: number) => void;
+}) {
   const children = await db.select().from(schema.childrenTable);
   const logs = await db.select().from(schema.logsTable);
   const photos = new Map<string, Uint8Array>();
-  for (const uri of [...children.map((c) => c.photoUri), ...logs.map((l) => notePhoto(l.payload))]) {
+  for (const uri of withPhotos ? [...children.map((c) => c.photoUri), ...logs.map((l) => notePhoto(l.payload))] : []) {
     if (!uri || photos.has(uri)) continue;
     const data = await readPhotoBytes(uri).catch(() => null);
     if (data) photos.set(uri, data);
@@ -64,7 +78,7 @@ async function buildBackup(passphrase: string | null, onProgress?: (p: number) =
 
   const zip = makeBackup({ children, logs, photos, createdAt: Date.now() });
   return {
-    bytes: passphrase ? await encryptBackup(zip, passphrase, onProgress) : zip,
+    bytes: encrypt === null ? zip : typeof encrypt === 'string' ? await encryptBackup(zip, encrypt, onProgress) : encryptBackupWithKey(zip, encrypt),
     children: children.filter((c) => !c.isDeleted).length,
     logs: logs.filter((l) => !l.isDeleted).length,
     photos: photos.size,
@@ -78,8 +92,7 @@ export type PickedBackup = { kind: 'locked'; bytes: Uint8Array; name: string } |
 export async function pickBackup(): Promise<PickedBackup | null> {
   const picked = await File.pickFileAsync();
   if (picked.canceled) return null;
-  const bytes = await picked.result.bytes();
-  const name = picked.result.name;
+  const opened = await openBackupFile(picked.result);
   // The picker may hand over a copy in our cache: gone once read. Never the original elsewhere (the user's file).
   if (picked.result.uri.startsWith(Paths.cache.uri)) {
     try {
@@ -88,6 +101,13 @@ export async function pickBackup(): Promise<PickedBackup | null> {
       // already gone
     }
   }
+  return opened;
+}
+
+/** A backup file we know of (an automatic backup), read like a picked one. */
+export async function openBackupFile(file: Pick<File, 'bytes' | 'name'>): Promise<PickedBackup> {
+  const bytes = await file.bytes();
+  const name = file.name;
   return isEncryptedBackup(bytes) ? { kind: 'locked', bytes, name } : { kind: 'open', contents: readBackup(bytes), name };
 }
 

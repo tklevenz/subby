@@ -15,6 +15,7 @@ import { useChildStore } from '../store/useChildStore';
 import { useLogStore } from '../store/useLogStore';
 import { useActiveChild } from '../store/useActiveChild';
 import { useReminderSync } from '../features/reminders/scheduler';
+import { useAutoBackup } from '../features/autoBackup';
 import { useSyncEngine } from '../features/sync/useSyncEngine';
 import { colors } from '../theme/colors';
 import { Xmark } from '../components/icons';
@@ -62,6 +63,7 @@ export default function RootLayout() {
   }, []);
 
   useReminderSync(ready);
+  useAutoBackup(ready);
   useSyncEngine(ready);
 
   const activeChildId = activeChild?.id;
