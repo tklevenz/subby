@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import {
   BackupError,
+  backupKeyFromText,
+  backupKeyToText,
   decryptBackup,
+  deriveBackupKey,
   encryptBackup,
+  encryptBackupWithKey,
   isEncryptedBackup,
   makeBackup,
   planRestore,
@@ -105,6 +109,27 @@ describe('backup', () => {
     const wide = box.slice();
     [wide[5], wide[6]] = [20, 16]; // 2 GiB of memory
     await expect(decryptBackup(wide, 'correct horse')).rejects.toThrow(/damaged/);
+  });
+
+  it('encrypts with a key derived once, which the passphrase opens', async () => {
+    const zip = build();
+    const kdf = { logN: 10, r: 8, p: 1 };
+    const key = await deriveBackupKey('correct horse', undefined, kdf);
+    const first = encryptBackupWithKey(zip, key);
+    const second = encryptBackupWithKey(zip, key);
+    expect(isEncryptedBackup(first)).toBe(true);
+    expect(await decryptBackup(first, 'correct horse')).toEqual(zip);
+    expect(await decryptBackup(second, 'correct horse')).toEqual(zip);
+    await expect(decryptBackup(first, 'wrong horse')).rejects.toThrow(/Wrong passphrase/);
+    // Same key, same salt in the header; the contents differ (fresh nonces).
+    expect(first.subarray(0, key.header.length)).toEqual(second.subarray(0, key.header.length));
+    expect(first).not.toEqual(second);
+    // Kept as text and read back.
+    const text = backupKeyToText(key);
+    expect(backupKeyFromText(text)).toEqual(key);
+    expect(backupKeyFromText(null)).toBeNull();
+    expect(backupKeyFromText('nonsense')).toBeNull();
+    expect(backupKeyFromText(`${text.split('.')[0]}.AAAA`)).toBeNull();
   });
 
   it('plans a restore with newest-edit-wins', () => {

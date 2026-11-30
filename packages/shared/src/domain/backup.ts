@@ -2,7 +2,7 @@ import { t } from '../i18n';
 import { scryptAsync } from '@noble/hashes/scrypt.js';
 import { unzipSync, zipSync, type Zippable } from 'fflate';
 import { z } from 'zod';
-import { bytesToJson, concatBytes, jsonToBytes, utf8ToBytes } from '../crypto/bytes';
+import { bytesToJson, concatBytes, fromBase64, jsonToBytes, toBase64, utf8ToBytes } from '../crypto/bytes';
 import { decryptFile, encryptFile } from '../crypto/files';
 import { randomBytes } from '../crypto/random';
 import { ChildSchema, type Child } from '../schemas/child.schema';
@@ -187,10 +187,39 @@ export const isEncryptedBackup = (bytes: Uint8Array) => bytes.length >= HEADER_B
 const deriveKey = (passphrase: string, salt: Uint8Array, kdf: typeof BACKUP_KDF, onProgress?: (p: number) => void) =>
   scryptAsync(utf8ToBytes(passphrase.normalize('NFKC')), salt, { N: 2 ** kdf.logN, r: kdf.r, p: kdf.p, dkLen: 32, onProgress });
 
-export async function encryptBackup(zip: Uint8Array, passphrase: string, onProgress?: (p: number) => void, kdf = BACKUP_KDF): Promise<Uint8Array> {
+/**
+ * A passphrase's key with the header that names its salt and scrypt parameters. Derived once and kept (automatic
+ * backups store it, never the passphrase), so later backups skip scrypt; each one still opens with the passphrase.
+ */
+export type BackupKey = { key: Uint8Array; header: Uint8Array };
+
+export async function deriveBackupKey(passphrase: string, onProgress?: (p: number) => void, kdf = BACKUP_KDF): Promise<BackupKey> {
   const salt = randomBytes(SALT_BYTES);
   const key = await deriveKey(passphrase, salt, kdf, onProgress);
-  return concatBytes(MAGIC, new Uint8Array([1, kdf.logN, kdf.r, kdf.p]), salt, encryptFile(key, zip));
+  return { key, header: concatBytes(MAGIC, new Uint8Array([1, kdf.logN, kdf.r, kdf.p]), salt) };
+}
+
+/** Encrypts with a key from `deriveBackupKey`; `decryptBackup` opens it with the passphrase. */
+export const encryptBackupWithKey = (zip: Uint8Array, { key, header }: BackupKey): Uint8Array => concatBytes(header, encryptFile(key, zip));
+
+export async function encryptBackup(zip: Uint8Array, passphrase: string, onProgress?: (p: number) => void, kdf = BACKUP_KDF): Promise<Uint8Array> {
+  return encryptBackupWithKey(zip, await deriveBackupKey(passphrase, onProgress, kdf));
+}
+
+/** A `BackupKey` as text, for SecureStore. */
+export const backupKeyToText = ({ key, header }: BackupKey) => `${toBase64(header)}.${toBase64(key)}`;
+
+/** The reverse of `backupKeyToText`; null for anything else. */
+export function backupKeyFromText(text: string | null | undefined): BackupKey | null {
+  const [h, k] = text?.split('.') ?? [];
+  if (!h || !k) return null;
+  try {
+    const header = fromBase64(h);
+    const key = fromBase64(k);
+    return header.length === HEADER_BYTES && isEncryptedBackup(header) && key.length === 32 ? { key, header } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The zip inside an encrypted backup. Throws BackupError on a wrong passphrase. */
