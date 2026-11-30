@@ -185,3 +185,21 @@ describe('automatic backups', () => {
     expect(await auto.runAutoBackup({ force: true })).toBe('off');
   });
 });
+
+describe("Google's backup", () => {
+  const DAY = 86_400_000;
+  const none = { lastBackupAt: null, quotaExceededAt: null };
+  it('waits a few days for the first one, then says it looks off', () => {
+    expect(auto.googleBackupHealth(none, NOW, NOW + DAY)).toEqual({ kind: 'waiting' });
+    expect(auto.googleBackupHealth(none, NOW, NOW + 4 * DAY)).toEqual({ kind: 'off', at: null });
+  });
+  it('is fine while backups keep coming, and off when they stop', () => {
+    const at = NOW + DAY;
+    expect(auto.googleBackupHealth({ ...none, lastBackupAt: at }, NOW, at + DAY)).toEqual({ kind: 'ok', at });
+    expect(auto.googleBackupHealth({ ...none, lastBackupAt: at }, NOW, at + 4 * DAY)).toEqual({ kind: 'off', at });
+  });
+  it('says when Google skipped the app for its size, until a backup works again', () => {
+    expect(auto.googleBackupHealth({ lastBackupAt: NOW, quotaExceededAt: NOW + DAY }, NOW, NOW + DAY)).toEqual({ kind: 'tooBig', at: NOW + DAY });
+    expect(auto.googleBackupHealth({ lastBackupAt: NOW + 2 * DAY, quotaExceededAt: NOW + DAY }, NOW, NOW + 2 * DAY)).toMatchObject({ kind: 'ok' });
+  });
+});

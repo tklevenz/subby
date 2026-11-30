@@ -11,6 +11,9 @@ import { isOfficialServer } from './sync/api';
 import { useSyncStore } from './sync/state';
 import { useAccessStore } from './sync/access';
 import { backgroundStatus } from './sync/background';
+import { autoBackupNeedsKey, autoBackupTaskRegistered } from './autoBackup';
+import { googleBackup } from '../modules/subby-backup';
+import type { AutoBackupSettings } from '../store/useSettingsStore';
 
 const when = (ms: number | null | undefined, now: number) => {
   if (!ms) return 'never';
@@ -52,6 +55,9 @@ export async function diagnostics(now = Date.now()): Promise<string> {
     `Units: ${s.units}, clock: ${s.clock}`,
     `Reminders: ${!remindersAvailable ? 'not in this build' : s.reminders.enabled ? `on, ${activeReminderCount(s.reminders)} active` : 'off'}, notifications ${remindersAvailable ? ((await safely(notificationsAllowed, 'unknown')) === true ? 'allowed' : 'not allowed') : '-'}`,
     `Background sync: ${await safely(backgroundStatus, 'unknown')}`,
+    autoBackupLine(s.autoBackup, now),
+    `Automatic backup task: ${await safely(async () => ((await autoBackupTaskRegistered()) ? 'registered' : 'not registered'), 'unknown')}`,
+    googleBackupLine(now),
     '',
   ];
   if (!s.sync) {
@@ -82,4 +88,21 @@ function utcOffset(now: number) {
   const sign = m < 0 ? '-' : '+';
   const a = Math.abs(m);
   return `${sign}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+}
+
+function autoBackupLine(a: AutoBackupSettings | null, now: number) {
+  if (!a) return 'Automatic backup: never set up';
+  if (!a.on) return 'Automatic backup: off';
+  const state = autoBackupNeedsKey(a) ? 'waiting for the passphrase' : a.encrypted ? 'encrypted' : 'not encrypted';
+  return `Automatic backup: on, ${state}, last ${when(a.lastAt, now)}${a.photosLeftOut ? ', photos left out (too big)' : ''}`;
+}
+
+function googleBackupLine(now: number) {
+  if (!googleBackup) return 'Google backup: -';
+  try {
+    const s = googleBackup.status();
+    return `Google backup: last ${when(s.lastBackupAt, now)}, restored ${when(s.restoredAt, now)}${s.quotaExceededAt ? `, too big ${when(s.quotaExceededAt, now)}` : ''}`;
+  } catch {
+    return 'Google backup: unknown';
+  }
 }

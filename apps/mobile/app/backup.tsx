@@ -1,18 +1,19 @@
 import { formatNumber, t } from '@subby/shared/i18n';
 import { errorMessage } from '../features/errorMessage';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import type { BackupContents, RestorePlan } from '@subby/shared/domain/backup';
-import { pickBackup, previewRestore, restoreBackup, saveBackup, savesToDownloads, unlockBackup } from '../features/backup';
+import { openBackupFile, pickBackup, previewRestore, restoreBackup, saveBackup, savesToDownloads, unlockBackup } from '../features/backup';
+import { findAutoBackup, setUpAutoBackup } from '../features/autoBackup';
+import { AutoBackupCard } from '../components/AutoBackupCard';
 import { Button, FieldLabel, TextField, ErrorText, Hint, Lead, ScreenTitle, LoaderBlock, Toggle } from '../components/ui';
 import { formatDayInline, useFormatTime } from '../store/timeHelpers';
 import { SubLoader, SubProgress } from '../components/brand/loaders';
 import { ScreenScroll } from '../components/ScreenScroll';
+import { PassphraseFields, usePassphrase } from '../components/PassphraseFields';
 import { useChildStore } from '../store/useChildStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-
-const MIN_PASSPHRASE = 8;
 
 // Lets React draw the busy screen first: making, reading and restoring a backup start with synchronous work
 // (zip, SQLite transaction) that would otherwise hold the JS thread before the loader ever shows.
@@ -37,6 +38,10 @@ export default function BackupScreen() {
   const [progress, setProgress] = useState(0);
   // A fresh install (or a phone without children) has nothing to back up: only Restore is offered.
   const hasData = useChildStore((s) => s.children.length > 0);
+  // `?auto=1` (onboarding, a fresh install): the automatic backup the phone's backup brought back, opened directly.
+  // Restoring it turns automatic backups on again with the same passphrase (the settings didn't come back).
+  const { auto } = useLocalSearchParams<{ auto?: string }>();
+  const fromAuto = useRef<{ passphrase: string | null } | null>(null);
 
   const run = async (label: string, work: () => Promise<void>) => {
     setBusy(label);
@@ -56,13 +61,23 @@ export default function BackupScreen() {
   const open = async (contents: BackupContents, name: string) =>
     setStep({ kind: 'preview', contents, plan: await previewRestore(contents), name, revive: false });
 
-  const choose = () =>
+  const choose = (pick: typeof pickBackup = pickBackup) =>
     run(t('backup.reading'), async () => {
-      const picked = await pickBackup();
+      const picked = await pick();
       if (!picked) return;
       if (picked.kind === 'locked') setStep({ kind: 'locked', bytes: picked.bytes, name: picked.name });
       else await open(picked.contents, picked.name);
     });
+
+  useEffect(() => {
+    if (auto !== '1') return;
+    const found = findAutoBackup();
+    if (!found) return;
+    fromAuto.current = { passphrase: null };
+    void choose(() => openBackupFile(found.file));
+    // Once, when opened that way.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
 
   return (
     <ScreenScroll keyboardShouldPersistTaps="handled">
@@ -72,6 +87,7 @@ export default function BackupScreen() {
         <>
           {hasData ? (
             <>
+              <AutoBackupCard />
               <BackUp run={run} onProgress={setProgress} onDone={setNotice} />
               {notice ? <Text className="text-green-soft text-sm mt-3">{notice}</Text> : null}
             </>
@@ -83,7 +99,7 @@ export default function BackupScreen() {
               ? t('backup.restoreMerge')
               : t('backup.restoreFresh')}
           </Lead>
-          <Button label={t('backup.choose')} variant={hasData ? 'ghost' : 'primary'} onPress={choose} />
+          <Button label={t('backup.choose')} variant={hasData ? 'ghost' : 'primary'} onPress={() => choose()} />
           {error ? <ErrorText className="mt-3">{error}</ErrorText> : null}
         </>
       ) : null}
@@ -96,7 +112,13 @@ export default function BackupScreen() {
             setError(null);
             setStep({ kind: 'home' });
           }}
-          onUnlock={(passphrase) => run(t('backup.unlocking'), async () => open(await unlockBackup(step.bytes, passphrase, setProgress), step.name))}
+          onUnlock={(passphrase) =>
+            run(t('backup.unlocking'), async () => {
+              const contents = await unlockBackup(step.bytes, passphrase, setProgress);
+              if (fromAuto.current) fromAuto.current.passphrase = passphrase;
+              await open(contents, step.name);
+            })
+          }
         />
       ) : null}
 
@@ -109,6 +131,7 @@ export default function BackupScreen() {
           onRestore={() =>
             run(t('backup.restoring'), async () => {
               const r = await restoreBackup(step.contents, step.plan, step.revive);
+              if (fromAuto.current) await setUpAutoBackup(fromAuto.current.passphrase).catch(() => {});
               setStep({
                 kind: 'done',
                 message: restoredMessage(r),
@@ -146,11 +169,8 @@ function BackUp({
   onProgress: (p: number) => void;
   onDone: (message: string) => void;
 }) {
-  const [passphrase, setPassphrase] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const tooShort = passphrase.length > 0 && passphrase.length < MIN_PASSPHRASE;
-  const mismatch = passphrase.length > 0 && confirm.length > 0 && confirm !== passphrase;
-  const ready = passphrase.length === 0 || (!tooShort && confirm === passphrase);
+  const state = usePassphrase();
+  const { passphrase, ready } = state;
 
   const backUp = () =>
     run(t(passphrase ? 'backup.encrypting' : 'backup.making'), async () => {
@@ -167,37 +187,7 @@ function BackUp({
         {t(savesToDownloads ? 'backup.whereDownloads' : 'backup.whereFiles')}
       </Lead>
 
-      <FieldLabel>{t('backup.passphraseOptional')}</FieldLabel>
-      <TextField
-        value={passphrase}
-        onChangeText={setPassphrase}
-        accessibilityLabel={t('backup.passphraseOptional')}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder={t('backup.encryptPlaceholder')}
-      />
-      {passphrase ? (
-        <TextField
-          value={confirm}
-          onChangeText={setConfirm}
-          accessibilityLabel={t('backup.again')}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder={t('backup.again')}
-          className="mt-2"
-        />
-      ) : null}
-      <Text className={`text-xs mt-2 ml-1 leading-5 ${tooShort || mismatch ? 'text-red-soft' : 'text-ink-faint'}`}>
-        {tooShort
-          ? t('backup.tooShort', { count: MIN_PASSPHRASE })
-          : mismatch
-            ? t('backup.mismatch')
-            : passphrase
-              ? t('backup.forget')
-              : t('backup.noPassphrase')}
-      </Text>
+      <PassphraseFields state={state} label={t('backup.passphraseOptional')} placeholder={t('backup.encryptPlaceholder')} emptyHint={t('backup.noPassphrase')} />
 
       <Button label={t(savesToDownloads ? 'backup.saveDownloads' : 'backup.save')} onPress={backUp} disabled={!ready} />
     </>

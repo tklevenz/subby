@@ -208,3 +208,29 @@ async function unregisterAutoBackupTask() {
 export async function autoBackupTaskRegistered() {
   return Boolean(TaskManager && (await TaskManager.isTaskRegisteredAsync(AUTO_BACKUP_TASK)));
 }
+
+// --- Google's side (Android) -------------------------------------------------------------------------------------
+
+/** Google backs up about daily (charging, on Wi-Fi, idle): this long without one, it looks off. */
+export const GOOGLE_STALE_MS = 3 * DAY_MS;
+
+export type GoogleBackupHealth =
+  | { kind: 'waiting' }
+  | { kind: 'ok'; at: number }
+  | { kind: 'off'; at: number | null }
+  | { kind: 'tooBig'; at: number };
+
+/**
+ * From what our backup agent noted (modules/subby-backup), since automatic backups were turned on: Android can't say
+ * whether backup is on, so a few days without Google backing us up is taken to mean it's off.
+ */
+export function googleBackupHealth(
+  status: { lastBackupAt: number | null; quotaExceededAt: number | null },
+  since: number,
+  now = Date.now(),
+): GoogleBackupHealth {
+  const { lastBackupAt: last, quotaExceededAt: tooBig } = status;
+  if (tooBig !== null && (last === null || last < tooBig)) return { kind: 'tooBig', at: tooBig };
+  if (last !== null) return now - last <= GOOGLE_STALE_MS ? { kind: 'ok', at: last } : { kind: 'off', at: last };
+  return now - since <= GOOGLE_STALE_MS ? { kind: 'waiting' } : { kind: 'off', at: null };
+}

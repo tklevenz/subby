@@ -78,6 +78,7 @@ export default function SettingsScreen() {
   const setSetting = useSettingsStore((s) => s.set);
   const sync = useSettingsStore((s) => s.sync);
   const syncPhase = useSyncStore((s) => s.phase);
+  const autoBackupOn = useSettingsStore((s) => s.autoBackup?.on ?? false);
   const syncLabel = t(!sync ? 'settings.syncOff' : syncPhase === 'error' ? 'settings.syncError' : syncPhase === 'syncing' ? 'settings.syncing' : 'settings.syncOn');
   const language = useSettingsStore((s) => s.language);
   const [pickingLanguage, setPickingLanguage] = useState(false);
@@ -185,7 +186,7 @@ export default function SettingsScreen() {
 
       <SectionLabel>{t('settings.data')}</SectionLabel>
       <Card>
-        <Row label={t('settings.backup')} onPress={() => router.push('/backup')} right={<Chevron />} />
+        <Row label={t('settings.backup')} value={t(autoBackupOn ? 'settings.backupAuto' : 'settings.backupManual')} onPress={() => router.push('/backup')} right={<Chevron />} />
         <Row label={t('settings.export')} onPress={() => router.push('/export')} right={<Chevron />} />
         <Row label={t('settings.import')} onPress={() => router.push('/import/babybuddy')} right={<Chevron />} />
       </Card>

@@ -11,6 +11,12 @@ export const REVIEW_KEYS: readonly string[] = [
   'syncScreen.everyPhoneLost',
   'syncScreen.lostPaper',
   'nudge.',
+  // Automatic backups: whether the log can come back, and who can read it.
+  'autoBackup.',
+  'onboarding.safeLeadAndroid',
+  'onboarding.safeLeadIos',
+  'onboarding.safeSkip',
+  'onboarding.foundBody',
   // Medication: never a second dose by mistake.
   'reminder.med.',
   'editor.dose',
