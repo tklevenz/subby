@@ -108,6 +108,8 @@ module.exports = {
     subBubble: "#7dd3fc",
     subNavy: "#0e1b3d",
     seaFloor: "#0b3b47",
+    seaSurface: "#14265a", // the lighter water near the surface (onboarding)
+    subChestBand: "#b7791f", // the band on the treasure chest (onboarding)
     // Child avatars without a photo: fill and initial
     avatar1Bg: "#4c1d95",
     avatar1Ink: "#ddd6fe",

@@ -13,7 +13,7 @@ import PhotoMenu from './PhotoMenu';
 import { Button, FieldLabel, Segmented, TextField } from './ui';
 import { colors } from '../theme/colors';
 
-const sexOptions = () =>
+export const sexOptions = () =>
   [
     { value: 'female', label: t('childForm.girl') },
     { value: 'male', label: t('childForm.boy') },

@@ -32,7 +32,7 @@ type EditorProps<T extends LogPayload['type']> = {
 };
 
 /** A quantity entered in the phone's unit system (ml or oz, kg or lb, cm or in, °C or °F); the value is canonical. */
-function MeasureField({
+export function MeasureField({
   measure,
   value,
   onChange,

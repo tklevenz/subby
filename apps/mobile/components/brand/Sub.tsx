@@ -122,3 +122,12 @@ export function Wordmark({ size, style, children = 'Subby', ...rest }: { size: n
     </Text>
   );
 }
+
+/** A heading in the wordmark's typeface (onboarding): rounder and friendlier than the system font. */
+export function BrandHeading({ children, style, ...rest }: TextProps & { children: React.ReactNode }) {
+  return (
+    <Text accessibilityRole="header" {...rest} style={[{ fontFamily: WORDMARK_FONT, fontSize: 30, lineHeight: 36, color: colors.ink }, style]}>
+      {children}
+    </Text>
+  );
+}

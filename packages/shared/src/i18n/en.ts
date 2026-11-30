@@ -680,13 +680,8 @@ export const en = {
   'reminders.footer': 'Reminders are set on this device only and move automatically as you log.',
 
   // Onboarding.
-  'onboarding.welcome': 'Welcome to Subby',
-  'onboarding.lead': "Private baby tracking that works offline. Your log lives on this device, and if you share it with family, it's encrypted so only your devices can read it. Let's start with your little one.",
-  'onboarding.otherPhone': 'Another device in your family already uses Subby?',
   'onboarding.join': 'Join a family',
-  'onboarding.babyBuddy': 'Coming from Baby Buddy?',
   'onboarding.import': 'Import from Baby Buddy',
-  'onboarding.backup': 'Have a Subby backup?',
   'onboarding.restore': 'Restore a backup',
 
   // Child form.
@@ -814,9 +809,17 @@ export const en = {
   'onboarding.safeLeadIos': 'Subby backs up your log on this device, and your iCloud backup takes it along: on a new device, Subby finds it again. Set a passphrase so only you can open it.',
   'onboarding.safeOn': 'Back up with this passphrase',
   'onboarding.safeSkip': 'Skip, back up without one',
-  'onboarding.sharing': 'Sharing with someone, like your partner?',
+  'onboarding.sharing': 'Two in the crew?',
   'onboarding.setUpSync': 'Set up sync',
-  'onboarding.shareLead': "Sync keeps your log the same on your devices and theirs, end-to-end encrypted so only your family can read it. It's free for 14 days.",
+  'onboarding.childTitle': "Who's on board?",
+  'onboarding.childLead': "Your log stays on this device. Let's start with your baby.",
+  'onboarding.portholeHint': 'Tap the porthole to add a photo',
+  'onboarding.atBirth': 'At birth (optional)',
+  'onboarding.already': 'Already use Subby?',
+  'onboarding.shareBody': "Sync puts the log on your partner's phone too, the moment either of you logs: who fed last, how long the nap was.",
+  'onboarding.tileE2e': 'End-to-end encrypted',
+  'onboarding.tileQr': 'Pair with a QR code',
+  'onboarding.tileTrial': 'Free for 14 days',
   'onboarding.notNow': 'Not now',
   'autoBackup.deriving': 'Setting up the passphrase… {percent}%',
   'autoBackup.title': 'Automatic backup',
