@@ -239,8 +239,9 @@ export type RegisterPushResponse = { kept: boolean };
 
 /**
  * Store product ids, the same on Google Play and the App Store. All non-consumable, bought once per store account
- * and tied to one family at a time (PROJECT.md §3). `backup`: a family of 1 device. `family`: up to 10.
- * `upgrade`: Backup → Family (offered only to a family with Backup; it counts as Family on its own).
+ * and tied to one family at a time (PROJECT.md §3). `family`: up to 10 devices, the only one the app sells (since
+ * 2026-11-30). Dormant, still verified and counted: `backup` (1 device) and `upgrade` (Backup → Family, which counts
+ * as Family on its own).
  */
 export const PRODUCTS = { backup: 'sync_backup', family: 'sync_family', upgrade: 'sync_family_upgrade' } as const;
 export type ProductKind = keyof typeof PRODUCTS;

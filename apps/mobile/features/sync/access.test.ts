@@ -130,11 +130,11 @@ describe('refreshEntitlement', () => {
     await access.refreshEntitlement(api);
     expect(useAccessStore.getState().testPurchases).toBe(true);
     expect(access.canBuy()).toBe(true);
-    await access.buy(api, 'backup');
-    expect(purchases(api)).toEqual([{ store: 'test', product: PRODUCTS.backup, token: 'test-r4nd0m' }]);
+    await access.buy(api, 'family');
+    expect(purchases(api)).toEqual([{ store: 'test', product: PRODUCTS.family, token: 'test-r4nd0m' }]);
     expect(store.purchase).not.toHaveBeenCalled();
     await access.restore(api, { move: true });
-    expect(purchases(api).at(-1)).toEqual({ store: 'test', product: PRODUCTS.backup, token: 'test-r4nd0m', move: true });
+    expect(purchases(api).at(-1)).toEqual({ store: 'test', product: PRODUCTS.family, token: 'test-r4nd0m', move: true });
     await access.refundLastTest(api);
     expect(api.request).toHaveBeenLastCalledWith('POST', '/v1/purchases/test/refund', { token: 'test-r4nd0m' });
     expect(useAccessStore.getState().testTokens).toEqual([]);
@@ -147,10 +147,10 @@ describe('buy', () => {
 
   it('buys in the store, hands the purchase to the server, then finishes it', async () => {
     const api = hosted('readOnly');
-    expect(await access.buy(api, 'upgrade')).toMatchObject({ access: 'paid', tier: 'family' });
-    expect(store.purchase).toHaveBeenCalledWith('upgrade', 'dev-1');
-    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.upgrade, token: 'bought-upgrade' }]);
-    expect(store.finish).toHaveBeenCalledWith({ productId: 'upgrade', purchaseToken: 'bought-upgrade' });
+    expect(await access.buy(api, 'family')).toMatchObject({ access: 'paid', tier: 'family' });
+    expect(store.purchase).toHaveBeenCalledWith('family', 'dev-1');
+    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.family, token: 'bought-family' }]);
+    expect(store.finish).toHaveBeenCalledWith({ productId: 'family', purchaseToken: 'bought-family' });
     expect(useAccessStore.getState().entitlement?.access).toBe('paid');
   });
 
@@ -273,7 +273,7 @@ describe('the hooks the screens use', () => {
     const fresh = await import('./access');
     const state = fresh.useAccessStore;
     const price = renderHook(() => fresh.useStorePrice('family'));
-    const can = renderHook(() => fresh.useCanBuy('upgrade'));
+    const can = renderHook(() => fresh.useCanBuy('family'));
     const unavailable = renderHook(() => fresh.useStoreUnavailable());
     expect([price.result.current, can.result.current, unavailable.result.current]).toEqual([null, false, false]);
     await waitFor(() => expect(price.result.current).toBe('€14,99'));

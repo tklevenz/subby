@@ -41,10 +41,13 @@ function connect(): Promise<boolean> {
   return connecting;
 }
 
-/** The store's prices for our products, in the account's currency. Empty where buying doesn't work. */
+/**
+ * The store's price for what the app sells, in the account's currency. Empty where buying doesn't work. Only Subby
+ * Family is sold (decided 2026-11-30); Backup and the upgrade are still restored and checked, never offered.
+ */
 export async function storePrices(): Promise<Partial<Record<ProductKind, string>>> {
   if (!(await connect())) return {};
-  const products = (await iap()!.fetchProducts({ skus: Object.values(PRODUCTS), type: 'in-app' })) as { id: string; displayPrice: string }[] | null;
+  const products = (await iap()!.fetchProducts({ skus: [PRODUCTS.family], type: 'in-app' })) as { id: string; displayPrice: string }[] | null;
   const prices: Partial<Record<ProductKind, string>> = {};
   for (const p of products ?? []) {
     const kind = productKind(p.id);

@@ -171,8 +171,6 @@ export function AccessCard() {
   const { busy, run } = useStoreAction();
   const [restoring, setRestoring] = React.useState(false);
   const familyPrice = usePrice('family');
-  const backupPrice = usePrice('backup');
-  const upgradePrice = usePrice('upgrade');
   const buyable = useCanBuy('family');
   const unavailable = useStoreUnavailable();
   const testStore = useAccessStore((s) => s.testPurchases);
@@ -186,14 +184,7 @@ export function AccessCard() {
   const copy: Record<Exclude<SyncAccess, 'free'>, { title: string; body: string; tone: 'calm' | 'warn' }> = {
     trial: {
       title: daysLeft ? t('access.trialLeft', { count: daysLeft }) : t('access.trialTitle'),
-      body:
-        tier === 'backup'
-          ? upgradePrice
-            ? t('access.trialBodyBackup', { price: upgradePrice })
-            : t('access.trialBodyBackupNoPrice')
-          : familyPrice
-            ? t('access.trialBody', { price: familyPrice })
-            : t('access.trialBodyNoPrice'),
+      body: familyPrice ? t('access.trialBody', { price: familyPrice }) : t('access.trialBodyNoPrice'),
       tone: 'calm',
     },
     grace: lowered
@@ -229,31 +220,13 @@ export function AccessCard() {
       <Text className="text-ink-soft text-[15px] leading-[22px] mt-1">{body}</Text>
       {tier !== 'family' ? (
         <>
-          {tier === 'backup' ? (
-            <Button
-              label={upgradePrice ? t('access.upgradeButton', { price: upgradePrice }) : t('access.upgradeButtonNoPrice')}
-              variant={urgent ? 'primary' : 'ghost'}
-              onPress={() => run((api) => buy(api, 'upgrade'))}
-              disabled={busy || !buyable}
-            />
-          ) : (
-            <>
-              <Button
-                label={familyPrice ? t('access.familyButton', { price: familyPrice }) : t('access.familyButtonNoPrice')}
-                variant={urgent ? 'primary' : 'ghost'}
-                onPress={() => run((api) => buy(api, 'family'))}
-                disabled={busy || !buyable}
-              />
-              {devices <= 1 ? (
-                <Button
-                  label={backupPrice ? t('access.backupButton', { price: backupPrice }) : t('access.backupButtonNoPrice')}
-                  variant="ghost"
-                  onPress={() => run((api) => buy(api, 'backup'))}
-                  disabled={busy || !buyable}
-                />
-              ) : null}
-            </>
-          )}
+          {/* The only product sold (2026-11-30). A Backup family (a grant, or bought before) buys it too: Family counts on its own. */}
+          <Button
+            label={familyPrice ? t('access.familyButton', { price: familyPrice }) : t('access.familyButtonNoPrice')}
+            variant={urgent ? 'primary' : 'ghost'}
+            onPress={() => run((api) => buy(api, 'family'))}
+            disabled={busy || !buyable}
+          />
           <LinkButton label={t('access.restore')} onPress={restorePurchase} disabled={busy || !buyable} busy={busy && restoring} />
           {testStore || unavailable ? (
             <Text className="text-ink-faint text-xs text-center mt-2">{t(testStore ? 'access.testStore' : 'access.storeUnavailable')}</Text>

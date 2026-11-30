@@ -55,6 +55,8 @@ describe('connecting', () => {
     await expect(store.purchase('family', DEVICE)).rejects.toThrow();
     iap.connects = true;
     expect(await store.storePrices()).toEqual({ backup: '€7,99', family: '€14,99', upgrade: '€6,99' });
+    // Only Subby Family is sold: the store is asked for it alone.
+    expect(iap.fetchProducts).toHaveBeenLastCalledWith({ skus: [PRODUCTS.family], type: 'in-app' });
     iap.initConnection.mockClear();
     await store.storePrices();
     expect(iap.initConnection).not.toHaveBeenCalled(); // connected, then kept

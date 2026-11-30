@@ -167,13 +167,13 @@ export function useStorePrice(kind: ProductKind) {
 }
 
 /** The test store's prices (nothing is charged there). */
-const TEST_PRICES: Record<ProductKind, string> = { backup: '€7.99', family: '€14.99', upgrade: '€6.99' }; // i18n-ignore
+const TEST_PRICES: Partial<Record<ProductKind, string>> = { family: '€14.99' }; // i18n-ignore
 
 /**
  * The price to show for `kind`: the store's, in the account's currency. Null until the store answers (or where it
  * can't sell): the screens then say it without a price, never a guess in another currency.
  */
-export const usePrice = (kind: ProductKind): string | null => useAccessStore((s) => (s.testPurchases ? TEST_PRICES[kind] : (s.prices?.[kind] ?? null)));
+export const usePrice = (kind: ProductKind): string | null => useAccessStore((s) => (s.testPurchases ? (TEST_PRICES[kind] ?? null) : (s.prices?.[kind] ?? null)));
 
 /** Whether buying works here: the test store on a server that takes it, or a store that knows the product. */
 export const canBuy = (kind: ProductKind = 'family') => {
@@ -255,8 +255,8 @@ function inUse(e: unknown, kind: ProductKind = 'family'): PurchaseInUse | null {
 }
 
 /**
- * Buys `kind` for this device's family (Backup, Family, or the upgrade from Backup) and tells the server, which
- * checks it with the store and answers with the new access.
+ * Buys `kind` for this device's family and tells the server, which checks it with the store and answers with the
+ * new access. The app only offers Subby Family; the test store takes any kind (the server's tests use them).
  */
 export async function buy(api: SyncSession, kind: ProductKind) {
   if (!canBuyOn(api, kind)) throw new Error(t('access.storeUnavailable'));

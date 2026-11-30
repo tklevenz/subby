@@ -47,7 +47,7 @@ The server is untrusted. Phones believe only what the signed device log and thei
 
 ## Payments in the app (`access.ts`, `store.ts`; PROJECT.md §3)
 - Each run reads `GET /v1/entitlement` (404 from an older server = `free`) into `useAccessStore`: this device's `access`, the family's `tier` and `deviceLimit`, and every device's access in join order.
-- Three non-consumables, all for the family: `backup` (1 device), `family` (10), `upgrade` (Backup → Family). The access card offers Family, Backup only while the family has one device, and the upgrade on a Backup family.
+- One product sold: `family` (10 devices), non-consumable, for the family (since 2026-11-30). `storePrices` asks the store for it alone, and the access card offers only it (a Backup family too). The server still knows `backup` (1 device) and `upgrade` (Backup → Family), dormant, so the app keeps restoring and re-sending them.
 - Buying: the test store whenever the server offers it, else Play/App Store through `expo-iap` (pinned to Play with `android.store` in app.json). Each purchase carries the device id (`obfuscatedAccountId`, `appAccountToken`). Google purchases are acknowledged by the server; StoreKit's are finished on the device after the server took them.
 - Each foreground run re-sends paid purchases that never reached the server: on Android any unacknowledged one, on iOS unfinished transactions with this device's token.
 - Restore sends every purchase on the store account, the best first, and stops at Family. One tied to another family (`PurchaseInUse`) is never moved silently: ask; within a month of its last move it can't move (`movableAt`). `restoreQuietly` (after joining, and once per app run on the Sync screen of a family without Family) never moves anything and doesn't call `restorePurchases` on iOS (it can ask for the Apple ID password).
@@ -57,7 +57,7 @@ The server is untrusted. Phones believe only what the signed device log and thei
 ## Product decisions (don't undo without asking)
 - No "delete the family" button: any phone can remove the others and leave; the last one leaving deletes the family. One phone shouldn't end sync for everyone in one tap.
 - Setup and recovery use Subby Sync (`OFFICIAL_SERVER`) unless "Use your own server" is picked.
-- Add a device: no extra step before the QR code, except on a full family (no "replace a device" flow, decided 2026-11-29: remove one first, or upgrade).
+- Add a device: no extra step before the QR code, except on a full family (no "replace a device" flow, decided 2026-11-29: remove one first, or buy Family).
 - After setting up alone: Add a phone first, then the recovery key (both skippable); a Home nudge after 3 days until there's a key or a second phone.
 - `ShareNudge` shows once; never again after it's dismissed or sync is set up.
 - The inactivity warning is a local notification rescheduled 11 months ahead after each run, so only a phone that stopped syncing sees it.

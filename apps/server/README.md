@@ -121,7 +121,7 @@ With a prebuilt image on the server, `docker compose up -d` (without `--build`) 
 
 ## Admin (hosted)
 
-Backup or Family without a payment (our own family, support, press) is granted from inside the container, never over HTTP:
+Subby Family without a payment (our own family, support, press; `backup`, 1 device, is still accepted though no longer sold) is granted from inside the container, never over HTTP:
 
 ```sh
 docker compose exec server node dist/admin.js status <family-id>

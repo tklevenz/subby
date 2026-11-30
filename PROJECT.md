@@ -39,33 +39,27 @@ Subby is built on a **Local-First, Offline-Capable Architecture**.
 
 ---
 
-## 3. Monetization (decided 2026-11-29; replaces the per-phone model of 2026-11-05)
+## 3. Monetization (decided 2026-11-29, one product since 2026-11-30; replaces the per-phone model of 2026-11-05)
 
-Subby is open source: the app and shared package are MIT, Subby Sync (the server) is AGPL-3.0, and the name is kept as a trademark. The app is free and complete on its own, for any number of children: a single parent can keep everything on the device, with the backup file for safety. We charge only for what costs money to run: the official Subby Sync server, for an encrypted backup off the device and for sharing between devices. Self-hosting is free.
+Subby is open source: the app and shared package are MIT, Subby Sync (the server) is AGPL-3.0, and the name is kept as a trademark. The app is free and complete on its own, for any number of children: a single parent keeps everything on the device, and automatic backups (encrypted with a passphrase chosen in onboarding) go into the phone's own backup, Google's or iCloud's, for free. We charge only for what costs money to run: the official Subby Sync server, for sharing between devices. Self-hosting is free.
 
 **The model: a one-time unlock per family, no subscription.** Baby tracking lasts a few years, so the hosting cost per family is bounded and a one-time price can cover it. Parents also dislike subscriptions for a tool they'll stop using. The unlock belongs to the family, not to a device: whoever buys it, on either store, unlocks every device in the family, iPhone and Android alike.
 
 | | App only | Official Subby Sync | Self-hosted Subby Sync |
 | --- | --- | --- | --- |
 | **App features, children** | All, unlimited | All, unlimited | All, unlimited |
-| **Devices that sync** | — | Backup: 1 (€7.99); Family: up to 10 (€14.99); Backup → Family: €6.99. Once, 14-day trial | Unlimited, free |
+| **Devices that sync** | — | Up to 10 with Subby Family (€14.99 once, 14-day trial) | Unlimited, free |
 | **Push notifications** | Not needed (reminders are local) | Yes | No at launch; a free relay through our server later |
 | **Photo sync** | No | Up to 2 GB per family | Unlimited (your storage) |
-| **Backup** | The backup file | The backup file, plus recovery from the server with the 24 words | The same, on your server |
+| **Backup** | Automatic backups into the phone's backup, and the backup file | The same, plus recovery from the server with the 24 words | The same, on your server |
 
-**The products** (non-consumable, one-time, Apple Family Sharing off; the store names start with "Subby" so they aren't confused with Apple's Family Sharing):
+**The product:** `sync_family`, store name **Subby Family**, €14.99, up to 10 devices (non-consumable, one-time, Apple Family Sharing off; the name starts with "Subby" so it isn't confused with Apple's Family Sharing). Most families are two parents; grandparents, a nanny or a tablet come free within the 10.
 
-| Product id | Store name | Price | Gives the family |
-| --- | --- | --- | --- |
-| `sync_backup` | Subby Backup | €7.99 | 1 device: an encrypted cloud backup with recovery, for a parent on their own |
-| `sync_family` | Subby Family | €14.99 | Up to 10 devices |
-| `sync_family_upgrade` | Upgrade to Family | €6.99 | Up to 10 devices; the app offers it only to a family that has Backup |
-
-Backup and the upgrade add up to Family (€14.98), so starting small costs nothing extra, and two parents can split it: one buys Backup, the other upgrades when their device joins. Most families are two parents; grandparents, a nanny or a tablet come free within the 10.
+**Dropped 2026-11-30:** `sync_backup` (Subby Backup, €7.99, 1 device) and `sync_family_upgrade` (Upgrade to Family, €6.99). On the Sync screen a solo parent never had a reason to buy Backup ("this device only"), and the free automatic backups cover what they need. The server still knows both kinds (grants, test purchases, anything bought before), so its tier and limit rules stay: Backup → 1 device.
 
 **How it works:**
-- **A family's limit** is the best of the purchases tied to it: Family or the upgrade → 10 devices, Backup → 1, none → 0 (after the trial). The upgrade counts as Family on its own, so a family keeps Family if the Backup bought alongside it moves elsewhere.
-- **No joining over the limit:** a family at its limit can't add a device: Add a device is off until one is removed, or the family upgrades (Upgrade to Family on Backup). There's no "replace a device" flow (decided 2026-11-29). During the trial the limit is 10, and a family's first second device may always join (it starts the trial), so a partner joins during the trial and can upgrade from their own device later. **The one exception is recovery:** an `add` signed by the recovery key may take the family one over, since a Backup family that lost its only phone couldn't recover otherwise (the lost phone still counts, and the recovery key can only add). The recovered device removes the lost one and only reads until it has. To move a Backup family to a new phone, save the recovery words on the old one and recover on the new one, or upgrade.
+- **A family's limit** is the best of the purchases tied to it: Family → 10 devices, none → 0 (after the trial). (The dormant kinds: the upgrade → 10, Backup → 1.)
+- **No joining over the limit:** a family at its limit can't add a device: Add a device is off until one is removed, or the family buys Subby Family. There's no "replace a device" flow (decided 2026-11-29). During the trial the limit is 10, and a family's first second device may always join (it starts the trial), so a partner joins during the trial and can buy from their own device later. **The one exception is recovery:** an `add` signed by the recovery key may take the family one over, since a family at its limit that lost a device couldn't recover otherwise (the lost device still counts, and the recovery key can only add). The recovered device removes the lost one and only reads until it has.
 - **Over the limit** happens only when the trial ends or a refund lowers the limit. Then the devices that joined first write; the others read everything, and what they log stays on the device, pending, until there's room (logging is never blocked).
 - **Trial:** a family syncs fully (up to 10 devices) for 14 days from when its second device first joins (a device set up alone has 14 days from setup until then; the trial starts over once, when sharing starts). No card, nothing renews. When the trial ends, or a refund lowers the limit, devices over the limit still sync for 48 hours (so a partner's phone doesn't stop in the middle of the night), then read only.
 - **Purchases** belong to the buyer's store account and are tied to one family at a time. They carry the buying device's id through the store's own account field (Apple `appAccountToken`, Google `obfuscatedAccountId`) so the server knows the family. The server verifies them itself against Google Play and the App Store (no RevenueCat) and stores only store, transaction id, kind and the family. No personal data, no expiry. Refunds revoke. Self-hosted mode always allows everything.
