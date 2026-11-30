@@ -10,7 +10,7 @@ import PhotoMenu from '../components/PhotoMenu';
 import { MeasureField } from '../components/editors';
 import { Button, Chip, FieldLabel, Lead, LinkButton, Segmented, TextField } from '../components/ui';
 import { BrandHeading } from '../components/brand/Sub';
-import { SeaScene, type SeaStep } from '../components/onboarding/SeaScene';
+import { SeaScene, useKeyboardOpen, type SeaStep } from '../components/onboarding/SeaScene';
 import { PassphraseFields, usePassphrase } from '../components/PassphraseFields';
 import { Clock, Lock, QrCode } from '../components/icons';
 import { useChildStore, type ChildInput } from '../store/useChildStore';
@@ -42,6 +42,7 @@ export default function Onboarding() {
   const [child, setChild] = useState<ChildInput>({ name: '', birthDate: toIsoDate(Date.now()), sex: null, photoUri: null });
   const [birth, setBirth] = useState<Birth>({});
   const [menu, setMenu] = useState(false);
+  const typing = useKeyboardOpen();
 
   // Android's back goes back a step, not out of the app.
   useEffect(() => {
@@ -55,7 +56,7 @@ export default function Onboarding() {
 
   return (
     <View className="flex-1 bg-ground">
-      <SeaScene step={step} photoUri={child.photoUri} onPorthole={step === 0 ? () => setMenu(true) : undefined} />
+      <SeaScene step={step} photoUri={child.photoUri} onPorthole={step === 0 ? () => setMenu(true) : undefined} compact={typing} />
       <PhotoMenu
         visible={menu}
         hasPhoto={child.photoUri !== null}

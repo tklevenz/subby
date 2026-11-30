@@ -1,6 +1,6 @@
 import { t } from '@subby/shared/i18n';
-import React, { useEffect } from 'react';
-import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, Keyboard, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -109,11 +109,26 @@ function Chest() {
   );
 }
 
-export function SeaScene({ step, photoUri, onPorthole }: { step: SeaStep; photoUri?: string | null; onPorthole?: () => void }) {
+/**
+ * `compact` (the keyboard is open): the panel folds down to a strip, so the fields being typed in stay in view.
+ */
+export function SeaScene({
+  step,
+  photoUri,
+  onPorthole,
+  compact = false,
+}: {
+  step: SeaStep;
+  photoUri?: string | null;
+  onPorthole?: () => void;
+  compact?: boolean;
+}) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const k = Math.min(width / STAGE_W, (height * 0.32) / STAGE_H);
   const panelH = STAGE_H * k + insets.top;
+  const panelHeight = useTo(compact ? insets.top + 28 : panelH, 250);
+  const panelStyle = useAnimatedStyle(() => ({ height: panelHeight.value }));
 
   const worldY = useTo(step === 0 ? 0 : -STAGE_H);
   const subX = useTo(SUB_AT[step][0]);
@@ -127,7 +142,7 @@ export function SeaScene({ step, photoUri, onPorthole }: { step: SeaStep; photoU
   const chestStyle = useAnimatedStyle(() => ({ opacity: chest.value }));
 
   return (
-    <View style={{ height: panelH, backgroundColor: colors.subNavy, overflow: 'hidden' }}>
+    <Animated.View style={[{ backgroundColor: colors.subNavy, overflow: 'hidden' }, panelStyle]}>
       <View
         style={{
           position: 'absolute',
@@ -191,10 +206,12 @@ export function SeaScene({ step, photoUri, onPorthole }: { step: SeaStep; photoU
         </Animated.View>
       </View>
 
-      <View style={{ position: 'absolute', left: 20, top: insets.top + 14 }} pointerEvents="none">
-        <Wordmark size={22} />
-      </View>
-      {onPorthole && !photoUri ? (
+      {compact ? null : (
+        <View style={{ position: 'absolute', left: 20, top: insets.top + 14 }} pointerEvents="none">
+          <Wordmark size={22} />
+        </View>
+      )}
+      {onPorthole && !photoUri && !compact ? (
         <Text style={{ position: 'absolute', left: 20, bottom: 30 }} className="text-violet-pale text-[13px]" pointerEvents="none">
           {t('onboarding.portholeHint')}
         </Text>
@@ -203,6 +220,20 @@ export function SeaScene({ step, photoUri, onPorthole }: { step: SeaStep; photoU
       <Svg width={width} height={28} viewBox="0 0 390 28" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, bottom: 0 }}>
         <Path d="M0 14 Q49 2 98 14 T195 14 T293 14 T390 14 V28 H0 Z" fill={colors.ground} />
       </Svg>
-    </View>
+    </Animated.View>
   );
+}
+
+/** Whether the on-screen keyboard is open (onboarding folds its sea panel then). */
+export function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return open;
 }
