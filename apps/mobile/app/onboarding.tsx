@@ -1,7 +1,7 @@
 import { t } from '@subby/shared/i18n';
 import { formatLength, formatWeight, type Measure } from '@subby/shared';
 import React, { useEffect, useState } from 'react';
-import { BackHandler, Platform, ScrollView, Text, View } from 'react-native';
+import { BackHandler, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sexOptions } from '../components/ChildForm';
@@ -20,6 +20,7 @@ import { formatDayInline, fromIsoDate, toIsoDate, useFormatTime } from '../store
 import { findAutoBackup, runAutoBackup, setUpAutoBackup } from '../features/autoBackup';
 import { afterOnboarding } from '../features/afterOnboarding';
 import { errorMessage } from '../features/errorMessage';
+import { useStorePrice } from '../features/sync/access';
 import { colors } from '../theme/colors';
 
 type Birth = { weightG?: number; heightCm?: number; headCm?: number };
@@ -121,7 +122,10 @@ function FirstChild({
       <FieldLabel>{t('childForm.sex')}</FieldLabel>
       <Segmented options={sexOptions()} value={child.sex} onChange={(sex) => onChange({ ...child, sex })} />
 
-      <FieldLabel>{t('onboarding.atBirth')}</FieldLabel>
+      <View className="flex-row items-center justify-between mt-4 mb-2">
+        <Text className="text-xs text-ink-muted font-medium">{t('onboarding.atBirth')}</Text>
+        <UnitSwitch />
+      </View>
       <View className="flex-row flex-wrap gap-2">
         {fields.map((f) => {
           const value = shown(f.key);
@@ -152,6 +156,33 @@ function FirstChild({
         <Text className="text-ink-ghost self-center mx-2">·</Text>
         <LinkButton label={t('onboarding.import')} onPress={() => router.push('/import/babybuddy')} />
       </View>
+    </View>
+  );
+}
+
+/** Metric or imperial, right where the measurements go (the phone's region picked it; Settings has it too). */
+function UnitSwitch() {
+  const units = useSettingsStore((s) => s.units);
+  const set = useSettingsStore((s) => s.set);
+  const option = (value: 'metric' | 'imperial', label: string) => {
+    const on = units === value;
+    return (
+      <Pressable
+        onPress={() => void set('units', value)}
+        accessibilityRole="radio"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={t(value === 'metric' ? 'settings.metric' : 'settings.imperial')}
+        hitSlop={6}
+        className={`px-3 py-1 rounded-full ${on ? 'bg-violet/20' : ''}`}
+      >
+        <Text className={`text-xs ${on ? 'text-violet-faint font-semibold' : 'text-ink-muted'}`}>{label}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={t('settings.units')} className="flex-row bg-surface border border-line rounded-full p-0.5">
+      {option('metric', t('onboarding.unitsMetric'))}
+      {option('imperial', t('onboarding.unitsImperial'))}
     </View>
   );
 }
@@ -206,6 +237,7 @@ function Share({ child, birth }: { child: ChildInput; birth: Birth }) {
   const setSetting = useSettingsStore((s) => s.set);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const price = useStorePrice('family');
 
   const finish = async (thenSync: boolean) => {
     setBusy(true);
@@ -236,7 +268,7 @@ function Share({ child, birth }: { child: ChildInput; birth: Birth }) {
       <View className="flex-row gap-2 mt-5">
         <Tile icon={<Lock size={18} color={colors.tealSoft} />} label={t('onboarding.tileE2e')} />
         <Tile icon={<QrCode size={18} color={colors.tealSoft} />} label={t('onboarding.tileQr')} />
-        <Tile icon={<Clock size={18} color={colors.tealSoft} />} label={t('onboarding.tileTrial')} />
+        <Tile icon={<Clock size={18} color={colors.tealSoft} />} label={price ? t('onboarding.tileTrialPrice', { price }) : t('onboarding.tileTrial')} />
       </View>
       <View className="flex-1" />
       <Button label={t('onboarding.setUpSync')} onPress={() => void finish(true)} disabled={busy} />
