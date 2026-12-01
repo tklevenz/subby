@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { t } from '@subby/shared/i18n';
 import { PRODUCTS, productKind, type ProductKind } from '@subby/shared/sync';
 import type * as ExpoIap from 'expo-iap';
@@ -56,42 +56,87 @@ export async function storePrices(): Promise<Partial<Record<ProductKind, string>
   return prices;
 }
 
+/** How long the app still waits for the store's answer once it's back in front with the sheet gone. */
+export const ANSWER_GRACE_MS = 15_000;
+
 /**
  * Opens the store's purchase sheet for `kind` and waits for the outcome. The device id goes into the purchase
  * (Google's obfuscated account id, Apple's app account token: both take a UUID), so an unsent one is found again
  * on the device that bought it (`unsentPurchases`).
+ *
+ * A sheet can close without any answer (an Apple sign-in or account check given up halfway, 2026-12-01): then the
+ * buttons stayed disabled until the app restarted. Once the app is back in front, it waits `ANSWER_GRACE_MS` more,
+ * then stops as if cancelled. A purchase that still comes through after that goes to `onLate` (and, if that's
+ * missed, the next foreground run sends it as unsent).
  */
-export async function purchase(kind: ProductKind, deviceId: string): Promise<Purchase> {
+export async function purchase(kind: ProductKind, deviceId: string, onLate?: (p: Purchase) => void): Promise<Purchase> {
   if (!(await connect())) throw new Error(t('access.storeUnavailable'));
   const m = iap()!;
   const sku = PRODUCTS[kind];
   return new Promise<Purchase>((resolve, reject) => {
+    let left = false;
+    let gaveUp = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const done = () => {
       updated.remove();
       failed.remove();
+      appState.remove();
+      clearTimeout(timer);
     };
     const updated = m.purchaseUpdatedListener((p) => {
       if (p.productId !== sku) return;
+      if (gaveUp) {
+        updated.remove();
+        if (p.purchaseState === 'purchased' && p.purchaseToken) onLate?.(p);
+        return;
+      }
       done();
       if (p.purchaseState === 'pending') reject(new PurchasePending());
       else if (!p.purchaseToken) reject(new Error(t('access.storeUnavailable')));
       else resolve(p);
     });
+    // The sheet puts the app in the background (Android) or makes it inactive (iOS) while it's open.
+    const appState = AppState.addEventListener('change', (state) => {
+      clearTimeout(timer);
+      if (state !== 'active') {
+        left = true;
+        return;
+      }
+      if (!left) return;
+      timer = setTimeout(() => {
+        gaveUp = true;
+        failed.remove();
+        appState.remove();
+        reject(new PurchaseCancelled());
+      }, ANSWER_GRACE_MS);
+    });
     const failed = m.purchaseErrorListener((e) => {
       done();
-      if (e.code === m.ErrorCode.UserCancelled) reject(new PurchaseCancelled());
-      else if (e.code === m.ErrorCode.Pending || e.code === m.ErrorCode.DeferredPayment) reject(new PurchasePending());
-      else if (e.code === m.ErrorCode.AlreadyOwned) reject(new AlreadyOwned());
-      else reject(new Error(e.message));
+      reject(storeError(m, e));
     });
     m.requestPurchase({
       type: 'in-app',
       request: { google: { skus: [sku], obfuscatedAccountId: deviceId }, apple: { sku, appAccountToken: deviceId } },
     }).catch((e: unknown) => {
       done();
-      reject(e instanceof Error ? e : new Error(String(e)));
+      reject(storeError(m, e));
     });
   });
+}
+
+/**
+ * The store's error as ours. On iOS a cancel (also of the Apple sign-in) rejects the request itself instead of
+ * reaching the error listener, so both go through here; expo-iap's helper reads any spelling of the code.
+ */
+function storeError(m: typeof ExpoIap, e: unknown): Error {
+  const raw = e !== null && typeof e === 'object' && 'code' in e ? (e as { code: unknown }).code : undefined;
+  const code = m.ErrorCodeUtils.fromPlatformCode(typeof raw === 'string' || typeof raw === 'number' ? raw : undefined, Platform.OS === 'ios' ? 'ios' : 'android');
+  if (code === m.ErrorCode.UserCancelled) return new PurchaseCancelled();
+  if (code === m.ErrorCode.Pending || code === m.ErrorCode.DeferredPayment) return new PurchasePending();
+  if (code === m.ErrorCode.AlreadyOwned) return new AlreadyOwned();
+  if (e instanceof Error) return e;
+  const message = e !== null && typeof e === 'object' && 'message' in e ? (e as { message: unknown }).message : e;
+  return new Error(String(message));
 }
 
 /** After the server took it: StoreKit needs the transaction finished on the device (Google's is done by the server). */

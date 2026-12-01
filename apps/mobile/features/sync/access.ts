@@ -262,7 +262,9 @@ export async function buy(api: SyncSession, kind: ProductKind) {
   if (!canBuyOn(api, kind)) throw new Error(t('access.storeUnavailable'));
   if (!useAccessStore.getState().testPurchases) {
     try {
-      return await send(api, await purchase(kind, api.deviceId), kind);
+      // A purchase that only comes through after the app stopped waiting (see `purchase`) is sent then.
+      const late = (p: Purchase) => void send(api, p, kind).catch(() => {});
+      return await send(api, await purchase(kind, api.deviceId, late), kind);
     } catch (e) {
       // The account bought it before (for this family or another): bring it here instead.
       if (e instanceof AlreadyOwned) return restore(api);

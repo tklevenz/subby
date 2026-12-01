@@ -19,7 +19,7 @@ vi.mock('./api', async (importActual) => ({
 const PRICES = { backup: '€7,99', family: '€14,99', upgrade: '€6,99' };
 const store = vi.hoisted(() => ({
   storePrices: vi.fn(async () => ({ backup: '€7,99', family: '€14,99', upgrade: '€6,99' })),
-  purchase: vi.fn(async (kind: string, _deviceId: string) => ({ productId: kind, purchaseToken: `bought-${kind}` })),
+  purchase: vi.fn(async (kind: string, _deviceId: string, _onLate?: (p: object) => void) => ({ productId: kind, purchaseToken: `bought-${kind}` })),
   finish: vi.fn(async (_p: object) => {}),
   ownedPurchases: vi.fn(async (_opts?: object) => [{ kind: 'family', purchase: { productId: 'sync_family', purchaseToken: 'owned' } }] as { kind: string; purchase: object }[]),
   unsentPurchases: vi.fn(async (_deviceId: string) => [] as { purchase: object; kind: string }[]),
@@ -28,7 +28,7 @@ const store = vi.hoisted(() => ({
 vi.mock('./store', async (importActual) => ({ ...(await importActual<typeof import('./store')>()), ...store }));
 
 const { SyncHttpError, OFFICIAL_SERVER } = await import('./api');
-const { AlreadyOwned, PurchasePending } = await import('./store');
+const { AlreadyOwned, PurchaseCancelled, PurchasePending } = await import('./store');
 const access = await import('./access');
 const { useAccessStore } = access;
 
@@ -148,10 +148,21 @@ describe('buy', () => {
   it('buys in the store, hands the purchase to the server, then finishes it', async () => {
     const api = hosted('readOnly');
     expect(await access.buy(api, 'family')).toMatchObject({ access: 'paid', tier: 'family' });
-    expect(store.purchase).toHaveBeenCalledWith('family', 'dev-1');
+    expect(store.purchase).toHaveBeenCalledWith('family', 'dev-1', expect.any(Function));
     expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.family, token: 'bought-family' }]);
     expect(store.finish).toHaveBeenCalledWith({ productId: 'family', purchaseToken: 'bought-family' });
     expect(useAccessStore.getState().entitlement?.access).toBe('paid');
+  });
+
+  it('sends a purchase that came through after the app stopped waiting', async () => {
+    const api = hosted('readOnly');
+    store.purchase.mockRejectedValueOnce(new PurchaseCancelled());
+    await expect(access.buy(api, 'family')).rejects.toBeInstanceOf(PurchaseCancelled);
+    expect(purchases(api)).toEqual([]);
+    const onLate = store.purchase.mock.calls.at(-1)?.[2];
+    onLate?.({ productId: 'family', purchaseToken: 'late' });
+    await vi.waitFor(() => expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.family, token: 'late' }]));
+    await vi.waitFor(() => expect(store.finish).toHaveBeenCalledWith({ productId: 'family', purchaseToken: 'late' }));
   });
 
   it('restores what the account already owns instead of buying it again', async () => {

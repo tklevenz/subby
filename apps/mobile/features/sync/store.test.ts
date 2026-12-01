@@ -2,10 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRODUCTS } from '@subby/shared/sync';
 import { fakeNativeModule } from '../../test/fakeNative';
 
+// expo-iap's own codes and the helper that reads any spelling of them (plain JS, no native module).
+const { ErrorCode } = await import('expo-iap/build/types');
+const { ErrorCodeUtils } = await import('expo-iap/build/utils/errorMapping');
+
 // The store (expo-iap) is `require`d lazily, past vi.mock: a fake goes into the require cache instead.
 type Listener<T> = (value: T) => void;
 const iap = {
-  ErrorCode: { UserCancelled: 'user-cancelled', Pending: 'pending', DeferredPayment: 'deferred', AlreadyOwned: 'already-owned' },
+  ErrorCode,
+  ErrorCodeUtils,
   connects: true,
   initConnection: vi.fn(async () => {
     if (!iap.connects) throw new Error('no Play Store');
@@ -33,7 +38,18 @@ const iap = {
 fakeNativeModule(new URL('./store.ts', import.meta.url), 'expo-iap', iap);
 
 const platform = vi.hoisted(() => ({ OS: 'android' as 'android' | 'ios' }));
-vi.mock('react-native', () => ({ Platform: platform }));
+const appState = vi.hoisted(() => {
+  const listeners: ((state: string) => void)[] = [];
+  return {
+    listeners,
+    addEventListener: (_: string, l: (state: string) => void) => {
+      listeners.push(l);
+      return { remove: () => listeners.includes(l) && listeners.splice(listeners.indexOf(l), 1) };
+    },
+    emit: (state: string) => [...listeners].forEach((l) => l(state)),
+  };
+});
+vi.mock('react-native', () => ({ Platform: platform, AppState: appState }));
 vi.mock('expo-constants', () => ({ default: { executionEnvironment: 'bare' }, ExecutionEnvironment: { StoreClient: 'storeClient' } }));
 
 const store = await import('./store');
@@ -80,13 +96,30 @@ describe('purchase', () => {
 
   it.each([
     ['cancelled', { code: 'user-cancelled' }, store.PurchaseCancelled],
-    ['paid later', { code: 'deferred' }, store.PurchasePending],
+    ['paid later', { code: 'deferred-payment' }, store.PurchasePending],
     ['already owned', { code: 'already-owned' }, store.AlreadyOwned],
   ])('says when the purchase was %s', async (_, error, kind) => {
     const buying = store.purchase('family', DEVICE);
     await vi.waitFor(() => expect(iap.failed.length).toBe(1));
     for (const l of [...iap.failed]) l({ message: 'store says no', ...error });
     await expect(buying).rejects.toBeInstanceOf(kind);
+  });
+
+  it.each([
+    ['a cancel (iOS, also of the Apple sign-in)', { code: 'user-cancelled' }, store.PurchaseCancelled],
+    ['a cancel in an older spelling', { code: 'E_USER_CANCELLED' }, store.PurchaseCancelled],
+    ['already owned', { code: 'E_ALREADY_OWNED' }, store.AlreadyOwned],
+  ])('reads %s from a rejected request too', async (_, error, kind) => {
+    iap.requestPurchase.mockRejectedValueOnce(Object.assign(new Error('User cancelled the purchase flow'), error));
+    await expect(store.purchase('family', DEVICE)).rejects.toBeInstanceOf(kind);
+    expect(iap.updated).toEqual([]);
+  });
+
+  it('passes any other error on with its message', async () => {
+    iap.requestPurchase.mockRejectedValueOnce(Object.assign(new Error('Billing is unavailable'), { code: 'billing-unavailable' }));
+    await expect(store.purchase('family', DEVICE)).rejects.toThrow('Billing is unavailable');
+    iap.requestPurchase.mockRejectedValueOnce({ message: 'not an Error' });
+    await expect(store.purchase('family', DEVICE)).rejects.toThrow('not an Error');
   });
 
   it('waits for a pending payment, and refuses a purchase without a token', async () => {
@@ -99,6 +132,64 @@ describe('purchase', () => {
     await vi.waitFor(() => expect(iap.updated.length).toBe(1));
     for (const l of [...iap.updated]) l({ productId: PRODUCTS.family, purchaseState: 'purchased' });
     await expect(tokenless).rejects.toThrow();
+  });
+
+  describe('a sheet that closes without an answer', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      return () => vi.useRealTimers();
+    });
+    const answer = (p: object) => [...iap.updated].forEach((l) => l(p));
+
+    it('stops waiting a while after the app is back in front, and sends a purchase that comes through later', async () => {
+      const onLate = vi.fn();
+      const buying = store.purchase('family', DEVICE, onLate);
+      const outcome = buying.then(
+        () => 'bought',
+        (e: unknown) => e,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      appState.emit('inactive'); // the sheet (iOS)
+      appState.emit('active'); // gone, with no answer
+      await vi.advanceTimersByTimeAsync(store.ANSWER_GRACE_MS);
+      expect(await outcome).toBeInstanceOf(store.PurchaseCancelled);
+      expect(iap.failed).toEqual([]);
+      expect(appState.listeners).toEqual([]);
+
+      // StoreKit answers after all: the purchase goes to `onLate`, once; another product's update doesn't.
+      answer(bought({ productId: PRODUCTS.backup }));
+      answer(bought({ purchaseToken: 'late' }));
+      answer(bought({ purchaseToken: 'again' }));
+      expect(onLate.mock.calls).toEqual([[bought({ purchaseToken: 'late' })]]);
+      expect(iap.updated).toEqual([]);
+    });
+
+    it('keeps waiting while the sheet is open, and for an answer that comes soon after', async () => {
+      const buying = store.purchase('family', DEVICE);
+      let settled = false;
+      void buying.then(
+        () => (settled = true),
+        () => (settled = true),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      // Still in front (the sheet hasn't opened yet): no deadline.
+      appState.emit('active');
+      await vi.advanceTimersByTimeAsync(store.ANSWER_GRACE_MS * 2);
+      expect(settled).toBe(false);
+      // Play's sheet (Android), a bank app in between: back in front, then away again.
+      appState.emit('background');
+      appState.emit('active');
+      await vi.advanceTimersByTimeAsync(store.ANSWER_GRACE_MS - 1);
+      appState.emit('background');
+      await vi.advanceTimersByTimeAsync(store.ANSWER_GRACE_MS * 2);
+      expect(settled).toBe(false);
+      appState.emit('active');
+      await vi.advanceTimersByTimeAsync(store.ANSWER_GRACE_MS / 2);
+      answer(bought({ purchaseToken: 'paid' }));
+      expect(await buying).toMatchObject({ purchaseToken: 'paid' });
+      expect(appState.listeners).toEqual([]);
+      expect(iap.updated).toEqual([]);
+    });
   });
 });
 
