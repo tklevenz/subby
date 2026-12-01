@@ -21,6 +21,12 @@ description: Build and install Subby's native Android/iOS apps locally (no EAS) 
 - **Store builds** (upload key, version bump, artifact checks): the `release` skill.
 - **Before installing on the family's Pixels**, check the installed app's signer matches the APK's (debug key SHA-256 `fac61745…033b9c`). `dumpsys package` sometimes prints only a short hash, so pull it: `adb -s <serial> pull $(adb -s <serial> shell pm path baby.subby.app | grep base.apk | cut -d: -f2) /tmp/x.apk` and `apksigner verify --print-certs` both. A different signer means uninstalling, which loses the data: stop.
 
+## iOS simulator
+- Xcode 27 ships no Simulator.app (DeviceHub replaced it); a booted simulator runs headless, and `xcrun simctl io <udid> screenshot` still works.
+- Build: `xcodebuild -workspace ios/Subby.xcworkspace -scheme Subby -configuration Debug -destination 'id=<udid>' -derivedDataPath ~/Library/Developer/Xcode/DerivedData/Subby-sim build`, then `xcrun simctl install <udid> …/Debug-iphonesimulator/Subby.app`, start Metro, and `xcrun simctl openurl <udid> "subby://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"`.
+- Drive it with AXe (`brew install cameroncooke/axe/axe`): `axe tap -x <pt> -y <pt> --udid <udid>`, `axe type "…"`, `axe describe-ui` (labels and frames, in points: the iPhone 18 Pro is 402×874, screenshots are 3×). Prefer coordinates: labels often match several elements, and the dev menu sheet on first launch catches the first taps.
+- Fresh onboarding: `simctl uninstall`, then `simctl keychain <udid> reset` (Keychain items outlive the uninstall). To simulate an iCloud restore of automatic backups, copy `Documents/backups/*` out of `simctl get_app_container <udid> baby.subby.app data` first and back into the new container after the reinstall, before the first launch.
+
 ## iOS on a device
 Team `L33LRKM2NX`, automatic signing.
 - `npx expo run:ios --device` can't register a new device or create its profile. For a new device, build once with:
