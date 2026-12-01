@@ -771,6 +771,7 @@ export const es: Translation = {
   'onboarding.unitsImperial': 'lb · in',
   'onboarding.tileTrialPrice': '14 días gratis, luego {price} una sola vez',
   'onboarding.tileTrial': '14 días gratis, luego un único pago',
+  'onboarding.ownServerFree': 'Sincronizar con tu propio servidor es gratis.',
   'onboarding.notNow': 'Ahora no',
   'autoBackup.deriving': 'Configurando la contraseña… {percent} %',
   'autoBackup.title': 'Copia automática',

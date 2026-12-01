@@ -771,6 +771,7 @@ export const ptBR: Translation = {
   'onboarding.unitsImperial': 'lb · in',
   'onboarding.tileTrialPrice': '14 dias grátis, depois {price} uma vez',
   'onboarding.tileTrial': '14 dias grátis, depois um pagamento único',
+  'onboarding.ownServerFree': 'Sincronizar pelo seu próprio servidor é grátis.',
   'onboarding.notNow': 'Agora não',
   'autoBackup.deriving': 'Configurando a senha… {percent}%',
   'autoBackup.title': 'Backup automático',

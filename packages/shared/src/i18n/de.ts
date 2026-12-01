@@ -771,6 +771,7 @@ export const de: Translation = {
   'onboarding.unitsImperial': 'lb · in',
   'onboarding.tileTrialPrice': '14 Tage kostenlos, dann einmalig {price}',
   'onboarding.tileTrial': '14 Tage kostenlos, dann eine einmalige Zahlung',
+  'onboarding.ownServerFree': 'Über deinen eigenen Server ist Sync kostenlos.',
   'onboarding.notNow': 'Nicht jetzt',
   'autoBackup.deriving': 'Passwort wird eingerichtet… {percent} %',
   'autoBackup.title': 'Automatische Sicherung',

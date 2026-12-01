@@ -823,6 +823,7 @@ export const en = {
   'onboarding.unitsImperial': 'lb · in',
   'onboarding.tileTrialPrice': '14 days free, then {price} once',
   'onboarding.tileTrial': '14 days free, then one payment',
+  'onboarding.ownServerFree': 'Syncing through your own server is free.',
   'onboarding.notNow': 'Not now',
   'autoBackup.deriving': 'Setting up the passphrase… {percent}%',
   'autoBackup.title': 'Automatic backup',

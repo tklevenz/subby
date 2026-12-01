@@ -771,6 +771,7 @@ export const nl: Translation = {
   'onboarding.unitsImperial': 'lb · in',
   'onboarding.tileTrialPrice': '14 dagen gratis, daarna eenmalig {price}',
   'onboarding.tileTrial': '14 dagen gratis, daarna één betaling',
+  'onboarding.ownServerFree': 'Synchroniseren via je eigen server is gratis.',
   'onboarding.notNow': 'Niet nu',
   'autoBackup.deriving': 'Wachtwoord instellen… {percent}%',
   'autoBackup.title': 'Automatische back-up',

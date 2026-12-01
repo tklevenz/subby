@@ -270,6 +270,7 @@ function Share({ child, birth }: { child: ChildInput; birth: Birth }) {
         <Tile icon={<QrCode size={18} color={colors.tealSoft} />} label={t('onboarding.tileQr')} />
         <Tile icon={<Clock size={18} color={colors.tealSoft} />} label={price ? t('onboarding.tileTrialPrice', { price }) : t('onboarding.tileTrial')} />
       </View>
+      <Text className="text-ink-faint text-xs mt-3">{t('onboarding.ownServerFree')}</Text>
       <View className="flex-1" />
       <Button label={t('onboarding.setUpSync')} onPress={() => void finish(true)} disabled={busy} />
       <LinkButton label={t('onboarding.notNow')} onPress={() => void finish(false)} disabled={busy} busy={busy} />
