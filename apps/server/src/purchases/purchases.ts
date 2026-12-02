@@ -26,7 +26,7 @@ import { Auth, DeviceGuard } from '../auth/auth.guard';
 import type { AuthContext } from '../auth/auth.service';
 import { LiveBus } from '../live/live';
 import { Entitlements } from '../sync/entitlements';
-import { AppStore, GooglePlay, PurchaseCancelled, PurchasePending, PurchaseRefused, TestStore, testPurchaseId, type Store } from './stores';
+import { AppStore, GooglePlay, googlePurchaseId, PurchaseCancelled, PurchasePending, PurchaseRefused, TestStore, testPurchaseId, type Store } from './stores';
 
 /** Google keeps voided purchases for 30 days; the first check after a start looks that far back. */
 const VOIDED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -71,8 +71,13 @@ export class PurchasesService {
       const outcome = e instanceof PurchasePending ? 'pending' : e instanceof PurchaseRefused ? 'refused' : 'error';
       this.metrics.count(`purchase_${purchase.store}_${outcome}`);
       if (e instanceof PurchasePending) throw new ConflictException(e.message);
-      // A refunded Google purchase the device still shows as owned: consumed, so the account can buy it again.
-      if (e instanceof PurchaseCancelled && this.google) await this.google.consume(purchase.product, purchase.token).catch((c: unknown) => logError('Couldn’t consume a cancelled purchase', c));
+      // A refunded Google purchase the device still shows as owned: consumed, so the account can buy it again, and
+      // revoked in the family it unlocks. The hourly `voidedpurchases` check does the same, but Google never lists
+      // refunds of license testers' orders there (seen 2026-11-24 and 2026-12-02).
+      if (e instanceof PurchaseCancelled && this.google) {
+        await this.google.consume(purchase.product, purchase.token).catch((c: unknown) => logError('Couldn’t consume a cancelled purchase', c));
+        await this.setRevoked([googlePurchaseId(purchase.token)], true);
+      }
       if (e instanceof PurchaseRefused) throw new ForbiddenException(e.message);
       throw e;
     }

@@ -1383,6 +1383,21 @@ describe.skipIf(!reachable)('sync server', () => {
       voided.length = 0;
     });
 
+    it('a Google refund a device sends (never listed as voided: license testers) is revoked there too', async () => {
+      const { a, b } = await pairedFamily(base);
+      await ageFamily(a, 30);
+      const token = googlePurchase(a, 'sync_family');
+      await buy(a, 'google', 'sync_family', token);
+      // Refunded; the device moved to a new family meanwhile and tries a restore there.
+      playPurchases.get(token)!.purchaseState = 1;
+      const c = new TestClient(base);
+      await c.createFamily();
+      await expectStatus(buy(c, 'google', 'sync_family', token, true), 403);
+      expect(playPurchases.get(token)!.consumptionState).toBe(1);
+      expect((await entitlement(a)).devices.map((d) => d.access)).toEqual(['grace', 'grace']);
+      expect((await entitlement(b)).tier).toBe('none');
+    });
+
     it('App Store purchases are checked by their signature; refunds arrive as notifications', async () => {
       const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
