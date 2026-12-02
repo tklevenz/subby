@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 export type SyncServer = { url: string; stop: () => Promise<void> };
 
-export async function startSyncServer(): Promise<SyncServer | null> {
+/** `hosted`: as sync.subby.baby (trials, device limits); otherwise self-hosted. */
+export async function startSyncServer({ hosted = false } = {}): Promise<SyncServer | null> {
   const cwd = fileURLToPath(new URL('../../server', import.meta.url));
-  const child = spawn(`${cwd}/node_modules/.bin/tsx`, ['test/serveForApp.ts'], { cwd, stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(`${cwd}/node_modules/.bin/tsx`, ['test/serveForApp.ts', ...(hosted ? ['--hosted'] : [])], { cwd, stdio: ['pipe', 'pipe', 'inherit'] });
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
   const line = await new Promise<string>((resolve, reject) => {
     const lines = createInterface({ input: child.stdout });

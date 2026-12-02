@@ -1,6 +1,7 @@
 // The real server on a throwaway database, for the app's sync tests (apps/mobile/test/syncServer.ts starts it as a
 // child process). Prints `READY <url>` once listening, or `NO_POSTGRES` and exits when the dev database isn't
 // running. Drops its database and photo folder when stdin closes (the test process ended) or on SIGTERM.
+// `--hosted`: as sync.subby.baby (trials, device limits); otherwise self-hosted.
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,12 +20,13 @@ if (!(await admin`select 1`.then(() => true, () => false))) {
   process.exit(0);
 }
 
+const hosted = process.argv.includes('--hosted');
 const blobDir = mkdtempSync(join(tmpdir(), 'kl-app-blobs-'));
 await admin.unsafe(`create database ${dbName}`);
 const app = await createApp({
   databaseUrl: ADMIN_URL.replace(/\/[^/]+$/, `/${dbName}`),
   port: 0,
-  mode: 'self',
+  mode: hosted ? 'hosted' : 'self',
   migrationsFolder: fileURLToPath(new URL('../drizzle', import.meta.url)),
   blobs: { kind: 'disk', dir: blobDir },
   rateLimit: false,

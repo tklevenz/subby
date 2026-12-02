@@ -440,3 +440,41 @@ describe.skipIf(!server)('sync with the real server', () => {
     }, 15_000);
   });
 });
+
+// Hosted (as sync.subby.baby): what only device limits bring.
+const hosted: SyncServer | null = server ? await startSyncServer({ hosted: true }) : null;
+afterAll(async () => {
+  await hosted?.stop();
+});
+
+describe.skipIf(!hosted)('recovering into a full family (hosted)', () => {
+  it('recovers one over the limit, and sends its name once a lost device is gone', async () => {
+    await engine.turnOffSync();
+    // Ten devices, the trial's limit.
+    const lost = new TestClient(hosted!.url);
+    await lost.createFamily();
+    for (let i = 0; i < 9; i++) {
+      const { qr, secret } = await lost.invite();
+      const phone = new TestClient(hosted!.url);
+      await phone.claim(qr);
+      await (await lost.reviewClaim(qr.i, secret)).approve();
+      await phone.finishJoin(qr);
+    }
+    const words = newRecoveryWords();
+    await lost.setRecovery(words);
+
+    // One over: it only reads, so the server refused its name (402), and that mustn't fail the recovery
+    // (it did on the Pixel 7, 2026-12-02, and hid the step for removing the lost devices).
+    access.canWrite = false;
+    await family.recoverFamily(hosted!.url, words, 'replace', 'Pixel 10');
+    await settle();
+    expect(sync().familyId).toBe(lost.familyId);
+    expect(useSyncStore.getState().members).toHaveLength(11);
+    expect(sync().names?.[sync().deviceId]).toBeUndefined();
+
+    await family.removeDevices([lost.deviceId]);
+    access.canWrite = true;
+    await settle();
+    expect(sync().names?.[sync().deviceId]).toBe('Pixel 10');
+  }, 30_000);
+});

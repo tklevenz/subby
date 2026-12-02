@@ -296,7 +296,11 @@ async function completeJoin(
   await useSettingsStore
     .getState()
     .set('sync', { ...newSyncSettings({ server, familyId, deviceId, knownDevices: [...state.members.keys()], logSeen: { length: entries.length, head: state.head } }), ...(local === 'merge' ? { merging: true } : {}) });
-  await pushDeviceName(name);
+  // Recovered into a full family (one over its limit), this device only reads until a lost one is removed, so the
+  // server refuses the name (402). The joining is done all the same: the first run that may write sends it.
+  await pushDeviceName(name).catch((e: unknown) => {
+    if (!isHttpError(e, 402)) throw e;
+  });
   requestSync(0);
   askForSyncNotifications();
 }
