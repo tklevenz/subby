@@ -64,7 +64,11 @@ export default function AddPhoneScreen() {
       setStep({ kind: 'confirm', invite: showing, claimant: res.claimant, code: claimCode(showing, res.claimant) });
       return true;
     },
-    (e) => setStep({ kind: 'error', message: errorMessage(e) }),
+    (e) => {
+      // Sending the code means leaving the app, which drops the connection: the code must stay good.
+      if (isHttpError(e, 0)) return true;
+      setStep({ kind: 'error', message: errorMessage(e) });
+    },
     showing,
   );
 

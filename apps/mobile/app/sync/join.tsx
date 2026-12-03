@@ -7,6 +7,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { claimInvite, finishJoin, hasLocalData, joinStatus, type Join } from '../../features/sync/family';
 import { defaultDeviceName, syncNow } from '../../features/sync/engine';
 import { restoreQuietly } from '../../features/sync/access';
+import { isHttpError } from '../../features/sync/api';
 import { sessionFor } from '../../features/sync/state';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { Button, FieldLabel, TextField, Lead, LoaderBlock, SectionLabel, ScreenTitle } from '../../components/ui';
@@ -57,7 +58,8 @@ export default function JoinScreen() {
         return true;
       }
     },
-    fail,
+    // Unreachable for a moment (the app was in the background): keep waiting.
+    (e) => isHttpError(e, 0) || fail(e),
     waiting,
   );
 

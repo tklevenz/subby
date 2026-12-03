@@ -54,6 +54,16 @@ describe('usePoll', () => {
     expect(onError).toHaveBeenCalledWith(new Error('offline'));
   });
 
+  it('goes on after an error when onError says so', async () => {
+    vi.useFakeTimers();
+    const tick = vi.fn<() => Promise<boolean | void>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true);
+    const onError = vi.fn(() => true);
+    renderHook(() => usePoll(true, 100, tick, onError));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(tick).toHaveBeenCalledTimes(2);
+  });
+
   it('ignores a tick that finishes after unmounting, or after being turned off', async () => {
     vi.useFakeTimers();
     const slow = deferred<boolean | void>();
