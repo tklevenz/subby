@@ -217,7 +217,7 @@ async function sendOnce(api: SyncSession, p: Purchase, kind: ProductKind, move: 
   try {
     entitlement = await api.request<EntitlementResponse>('POST', '/v1/purchases', { store: storeName(), product: PRODUCTS[kind], token: p.purchaseToken!, ...(move ? { move } : {}) });
   } catch (e) {
-    const taken = inUse(e, kind);
+    const taken = inUse(e, kind, p);
     if (taken) {
       // The server has the purchase, so StoreKit may let it go, or it's sent again every run.
       await finish(p).catch(() => {});
@@ -226,32 +226,46 @@ async function sendOnce(api: SyncSession, p: Purchase, kind: ProductKind, move: 
     if (isHttpError(e, 409) && /isn.t through/.test(e.message)) throw new PurchasePending(); // i18n-ignore
     // Refunded or cancelled (the server consumes a refunded Google purchase, so the account can buy again).
     if (isHttpError(e, 403) && /cancelled|refunded/.test(e.message)) throw new Error(t('access.refunded')); // i18n-ignore
-    if (!isHttpError(e) || e.status === 0 || e.status >= 500) throw new Error(t('access.sendLater'));
+    // Never for a move: the next sync doesn't send it again, so the error itself says what went wrong.
+    if (!move && (!isHttpError(e) || e.status === 0 || e.status >= 500)) throw new Error(t('access.sendLater'));
     throw e;
   }
-  await finish(p);
   useAccessStore.setState({ entitlement });
+  // The server has it: one StoreKit couldn't finish is still unfinished, so the next run sends and finishes it.
+  await finish(p).catch(() => {});
   return entitlement;
 }
 
 /**
  * This store account's purchase unlocks another family (an earlier one, or a partner's on a shared account).
- * Nothing moved; `restore(api, { move: true })` takes it, unless it moved within a month (`movableAt`).
+ * Nothing moved; `moveHere` takes it, unless it moved within a month (`movableAt`).
  */
 export class PurchaseInUse extends Error {
   constructor(
     readonly kind: ProductKind,
     readonly movableAt: number | null,
+    /** The store's purchase, to move without asking the store again (not for the test store). */
+    readonly purchase?: Purchase,
   ) {
     super('This purchase unlocks another family'); // i18n-ignore
   }
 }
 
 /** `PurchaseInUse` for the server's answer that says so, else null. */
-function inUse(e: unknown, kind: ProductKind = 'family'): PurchaseInUse | null {
+function inUse(e: unknown, kind: ProductKind = 'family', purchase?: Purchase): PurchaseInUse | null {
   if (!isHttpError(e, 409) || !e.body?.purchaseInUse) return null;
   const body = e.body as Partial<PurchaseInUseResponse>;
-  return new PurchaseInUse(kind, typeof body.movableAt === 'number' ? body.movableAt : null);
+  return new PurchaseInUse(kind, typeof body.movableAt === 'number' ? body.movableAt : null, purchase);
+}
+
+/**
+ * Moves the purchase to this family, once the person said so. It sends the one already in hand: listing the store's
+ * purchases again asks for the Apple password a second time, and can come back empty (the sandbox, 2026-12-03).
+ */
+export function moveHere(api: SyncSession, taken: PurchaseInUse): Promise<EntitlementResponse> {
+  if (!taken.purchase) return restore(api, { move: true });
+  if (!canBuyOn(api)) return Promise.reject(new Error(t('access.storeUnavailable')));
+  return send(api, taken.purchase, taken.kind, true);
 }
 
 /**

@@ -193,6 +193,29 @@ describe('buy', () => {
     expect(store.finish).toHaveBeenCalled();
   });
 
+  it('moves the purchase in hand, without asking the store for its list again', async () => {
+    const refused = session((m, p) => {
+      if (m === 'POST' && p === '/v1/purchases') throw new SyncHttpError(409, 'In use', { purchaseInUse: true });
+    });
+    const taken = await access.buy(refused, 'family').catch((e: unknown) => e);
+    expect(taken).toBeInstanceOf(access.PurchaseInUse);
+    store.ownedPurchases.mockClear();
+    const api = hosted('trial');
+    await access.moveHere(api, taken as InstanceType<typeof access.PurchaseInUse>);
+    expect(purchases(api)).toEqual([{ store: 'google', product: PRODUCTS.family, token: 'bought-family', move: true }]);
+    expect(store.ownedPurchases).not.toHaveBeenCalled();
+    // Offline, a move isn't sent again by itself, so it doesn't promise that.
+    const offline = session(() => { throw new SyncHttpError(0, 'offline'); });
+    await expect(access.moveHere(offline, taken as InstanceType<typeof access.PurchaseInUse>)).rejects.toThrow('offline');
+  });
+
+  it('counts a purchase the server took, even when the store fails to finish it', async () => {
+    store.finish.mockRejectedValueOnce(new Error('StoreKit'));
+    const api = hosted('readOnly');
+    expect(await access.buy(api, 'family')).toMatchObject({ access: 'paid' });
+    expect(useAccessStore.getState().entitlement?.access).toBe('paid');
+  });
+
   it.each([
     [new SyncHttpError(409, "The payment isn't through yet"), PurchasePending],
     [new SyncHttpError(403, 'This purchase was refunded'), Error],

@@ -7,7 +7,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { GRACE_MS, type EntitlementResponse, type SyncAccess } from '@subby/shared/sync';
 import { Button, Card, Row, Segmented, SectionLabel, Hint, LinkButton } from './ui';
-import { PurchaseInUse, buy, refundLastTest, restore, restoreQuietly, useAccess, useAccessStore, useCanBuy, useDevTools, usePrice, useStoreUnavailable } from '../features/sync/access';
+import { PurchaseInUse, buy, moveHere, refundLastTest, restore, restoreQuietly, useAccess, useAccessStore, useCanBuy, useDevTools, usePrice, useStoreUnavailable } from '../features/sync/access';
 import { PurchaseCancelled, PurchasePending, requestSandboxRefund, sandboxPurchase } from '../features/sync/store';
 import { syncNow } from '../features/sync/engine';
 import { sessionFor, useSyncStore } from '../features/sync/state';
@@ -54,7 +54,7 @@ function askToMove(e: PurchaseInUse, run: (action: (api: ReturnType<typeof sessi
     t('access.inUseText'),
     [
       { text: t('common.cancel'), style: 'cancel', onPress: onCancel },
-      { text: t('access.inUseMove'), style: 'destructive', onPress: () => void run((api) => restore(api, { move: true })) },
+      { text: t('access.inUseMove'), style: 'destructive', onPress: () => void run((api) => moveHere(api, e)) },
     ],
     { cancelable: true, onDismiss: onCancel },
   );
