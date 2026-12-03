@@ -961,6 +961,8 @@ export const fr: Translation = {
   'access.readOnlyTitle': 'Ce que vous notez n’est pas partagé',
   'access.readOnlyBody': 'Cet appareil reçoit toujours les entrées de votre famille, mais ce que vous notez ici y reste jusqu’à ce qu’il y ait de la place : Subby Family, ou un appareil retiré. Rien n’est perdu.',
   'access.readOnlyBodyWaiting': 'Cet appareil reçoit toujours les entrées de votre famille, mais ce que vous notez ici y reste ({count} en attente) jusqu’à ce qu’il y ait de la place : Subby Family, ou un appareil retiré. Rien n’est perdu.',
+  'access.readOnlyNone': 'Cet appareil reçoit toujours les entrées de votre famille, mais ce que vous notez ici y reste jusqu’à ce que Subby Sync soit débloqué pour votre famille. Rien n’est perdu.',
+  'access.readOnlyNoneWaiting': 'Cet appareil reçoit toujours les entrées de votre famille, mais ce que vous notez ici y reste ({count} en attente) jusqu’à ce que Subby Sync soit débloqué pour votre famille. Rien n’est perdu.',
   'access.restore': 'Restaurer un achat',
   'access.testStore': 'Boutique de test : rien n’est facturé.',
   'access.storeUnavailable': 'L’achat fonctionne dans l’app installée depuis Google Play ou l’App Store.',

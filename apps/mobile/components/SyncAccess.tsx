@@ -192,7 +192,11 @@ export function AccessCard() {
       : { title: t('access.graceTitle', { until }), body: t('access.graceBody'), tone: 'warn' },
     readOnly: {
       title: t('access.readOnlyTitle'),
-      body: pending ? t('access.readOnlyBodyWaiting', { count: pending }) : t('access.readOnlyBody'),
+      // Without a purchase there's room for no device, so removing one doesn't help: only unlocking does.
+      body:
+        tier === 'none'
+          ? pending ? t('access.readOnlyNoneWaiting', { count: pending }) : t('access.readOnlyNone')
+          : pending ? t('access.readOnlyBodyWaiting', { count: pending }) : t('access.readOnlyBody'),
       tone: 'warn',
     },
     paid:

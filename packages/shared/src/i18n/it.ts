@@ -961,6 +961,8 @@ export const it: Translation = {
   'access.readOnlyTitle': 'Ciò che registri non viene condiviso',
   'access.readOnlyBody': 'Questo dispositivo riceve ancora le voci della tua famiglia, ma ciò che registri qui resta qui finché non c’è posto: con Subby Family o un dispositivo rimosso. Non si perde nulla.',
   'access.readOnlyBodyWaiting': 'Questo dispositivo riceve ancora le voci della tua famiglia, ma ciò che registri qui resta qui ({count} in attesa) finché non c’è posto: con Subby Family o un dispositivo rimosso. Non si perde nulla.',
+  'access.readOnlyNone': 'Questo dispositivo riceve ancora le voci della tua famiglia, ma ciò che registri qui resta qui finché Subby Sync non è sbloccato per la tua famiglia. Non si perde nulla.',
+  'access.readOnlyNoneWaiting': 'Questo dispositivo riceve ancora le voci della tua famiglia, ma ciò che registri qui resta qui ({count} in attesa) finché Subby Sync non è sbloccato per la tua famiglia. Non si perde nulla.',
   'access.restore': 'Ripristina un acquisto',
   'access.testStore': 'Store di prova: non viene addebitato nulla.',
   'access.storeUnavailable': 'L’acquisto funziona nell’app scaricata da Google Play o dall’App Store.',

@@ -961,6 +961,8 @@ export const es: Translation = {
   'access.readOnlyTitle': 'No se comparte lo que registras',
   'access.readOnlyBody': 'Este dispositivo sigue recibiendo las entradas de tu familia, pero lo que registras aquí se queda en él hasta que haya sitio: Subby Family o un dispositivo quitado. No se pierde nada.',
   'access.readOnlyBodyWaiting': 'Este dispositivo sigue recibiendo las entradas de tu familia, pero lo que registras aquí se queda en él ({count} en espera) hasta que haya sitio: Subby Family o un dispositivo quitado. No se pierde nada.',
+  'access.readOnlyNone': 'Este dispositivo sigue recibiendo las entradas de tu familia, pero lo que registras aquí se queda en él hasta que Subby Sync esté desbloqueado para tu familia. No se pierde nada.',
+  'access.readOnlyNoneWaiting': 'Este dispositivo sigue recibiendo las entradas de tu familia, pero lo que registras aquí se queda en él ({count} en espera) hasta que Subby Sync esté desbloqueado para tu familia. No se pierde nada.',
   'access.restore': 'Restaurar una compra',
   'access.testStore': 'Tienda de pruebas: no se cobra nada.',
   'access.storeUnavailable': 'Las compras funcionan en la app descargada de Google Play o del App Store.',

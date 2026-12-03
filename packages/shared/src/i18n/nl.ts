@@ -961,6 +961,8 @@ export const nl: Translation = {
   'access.readOnlyTitle': 'Wat je logt wordt niet gedeeld',
   'access.readOnlyBody': 'Dit apparaat krijgt nog steeds de items van je gezin, maar wat je hier logt, blijft hier tot er plek voor is: Subby Family, of een verwijderd apparaat. Er gaat niets verloren.',
   'access.readOnlyBodyWaiting': 'Dit apparaat krijgt nog steeds de items van je gezin, maar wat je hier logt, blijft hier ({count} wachtend) tot er plek voor is: Subby Family, of een verwijderd apparaat. Er gaat niets verloren.',
+  'access.readOnlyNone': 'Dit apparaat krijgt nog steeds de items van je gezin, maar wat je hier logt, blijft hier tot Subby Sync voor je gezin is ontgrendeld. Er gaat niets verloren.',
+  'access.readOnlyNoneWaiting': 'Dit apparaat krijgt nog steeds de items van je gezin, maar wat je hier logt, blijft hier ({count} wachtend) tot Subby Sync voor je gezin is ontgrendeld. Er gaat niets verloren.',
   'access.restore': 'Aankoop herstellen',
   'access.testStore': 'Testwinkel: er wordt niets in rekening gebracht.',
   'access.storeUnavailable': 'Kopen werkt in de app uit Google Play of de App Store.',

@@ -961,6 +961,8 @@ export const de: Translation = {
   'access.readOnlyTitle': 'Deine Einträge werden nicht geteilt',
   'access.readOnlyBody': 'Dieses Gerät bekommt weiter die Einträge deiner Familie, aber was du hier einträgst, bleibt hier, bis Platz dafür ist: durch Subby Family oder ein entferntes Gerät. Nichts geht verloren.',
   'access.readOnlyBodyWaiting': 'Dieses Gerät bekommt weiter die Einträge deiner Familie, aber was du hier einträgst, bleibt hier ({count} warten), bis Platz dafür ist: durch Subby Family oder ein entferntes Gerät. Nichts geht verloren.',
+  'access.readOnlyNone': 'Dieses Gerät bekommt weiter die Einträge deiner Familie, aber was du hier einträgst, bleibt hier, bis Subby Sync für deine Familie freigeschaltet ist. Nichts geht verloren.',
+  'access.readOnlyNoneWaiting': 'Dieses Gerät bekommt weiter die Einträge deiner Familie, aber was du hier einträgst, bleibt hier ({count} warten), bis Subby Sync für deine Familie freigeschaltet ist. Nichts geht verloren.',
   'access.restore': 'Kauf wiederherstellen',
   'access.testStore': 'Test-Store: Es wird nichts berechnet.',
   'access.storeUnavailable': 'Kaufen geht in der App aus Google Play oder dem App Store.',

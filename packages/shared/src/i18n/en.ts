@@ -1018,6 +1018,8 @@ export const en = {
   'access.readOnlyTitle': 'Not sharing what you log',
   'access.readOnlyBody': "This device still gets your family's entries, but what you log here stays on it until there's room for it: Subby Family, or a device removed. Nothing is lost.",
   'access.readOnlyBodyWaiting': "This device still gets your family's entries, but what you log here stays on it ({count} waiting) until there's room for it: Subby Family, or a device removed. Nothing is lost.",
+  'access.readOnlyNone': "This device still gets your family's entries, but what you log here stays on it until Subby Sync is unlocked for your family. Nothing is lost.",
+  'access.readOnlyNoneWaiting': "This device still gets your family's entries, but what you log here stays on it ({count} waiting) until Subby Sync is unlocked for your family. Nothing is lost.",
   'access.restore': 'Restore a purchase',
   'access.testStore': 'Test store: nothing is charged.',
   'access.storeUnavailable': 'Buying works in the app from Google Play or the App Store.',
