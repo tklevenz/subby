@@ -1296,6 +1296,26 @@ describe.skipIf(!reachable)('sync server', () => {
       await write(phone);
     });
 
+    it('a family whose trial ended without a purchase can still be recovered, to read', async () => {
+      const { a, b } = await pairedFamily(base);
+      const words = newRecoveryWords();
+      await a.setRecovery(words);
+      await write(a);
+      await ageFamily(a, 30);
+      // Both devices are lost, and there's room for none: the words still bring the data back.
+      const phone = new TestClient(base);
+      await phone.recover(words);
+      expect((await phone.pull()).map((r) => r.body)).toEqual([{ name: 'Sam' }]);
+      expect(await entitlement(phone)).toMatchObject({ access: 'readOnly', tier: 'none', deviceLimit: 0 });
+      await expectStatus(write(phone), 402);
+      // Removing the lost ones makes no room without a purchase; buying does.
+      await phone.removeDevice(a.deviceId);
+      await phone.removeDevice(b.deviceId);
+      expect((await entitlement(phone)).access).toBe('readOnly');
+      await buy(phone, 'google', 'sync_family', googlePurchase(phone, 'sync_family'));
+      await write(phone);
+    });
+
     it('a purchase moves to another family only when asked, and at most once a month', async () => {
       const first = await pairedFamily(base);
       await ageFamily(first.a, 30);

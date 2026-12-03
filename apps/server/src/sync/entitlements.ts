@@ -113,13 +113,16 @@ export class Entitlements {
    * Inside the family's locked transaction, before an `add`: whether the family has room for one more device.
    * The recovery key may take it one over (never further): it can only add, so a family that lost its only device
    * (Backup's limit is 1) could otherwise never recover. The recovered device then removes the lost one.
+   * A family without a purchase (limit 0, the trial over) can always be recovered, to read: its lost devices still
+   * count, and the words must bring the data back. Nobody in it writes, so it isn't a way around Family.
    */
   async roomFor(familyId: string, tx: Tx, { recovery = false } = {}): Promise<{ ok: true } | { ok: false; deviceLimit: number }> {
     if (!this.hosted) return { ok: true };
     const { deviceLimit, devices, trialStartsOnJoin } = await this.family(familyId, Date.now(), tx);
     const limit = deviceLimit ?? Infinity;
     // The family's first second device always may: it starts the sharing trial (and the 10 that come with it).
-    if (trialStartsOnJoin || devices.length < limit || (recovery && devices.length <= limit)) return { ok: true };
+    const recoverable = limit || TRIAL_DEVICE_LIMIT;
+    if (trialStartsOnJoin || devices.length < limit || (recovery && devices.length <= recoverable)) return { ok: true };
     return { ok: false, deviceLimit: limit };
   }
 

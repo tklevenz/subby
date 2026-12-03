@@ -8,7 +8,7 @@ import { isValidRecoveryWords, normalizeRecoveryWords } from '@subby/shared/cryp
 import { hasLocalData, recoverFamily, removeDevices } from '../../features/sync/family';
 import { defaultDeviceName, syncNow } from '../../features/sync/engine';
 import { useSyncStore } from '../../features/sync/state';
-import { useAccess } from '../../features/sync/access';
+import { useAccess, useAccessStore } from '../../features/sync/access';
 import { Button, FieldLabel, SECRET_INPUT, TextField, ErrorText, Lead, Hint, LoaderBlock, ScreenTitle } from '../../components/ui';
 import { useServerChoice } from '../../components/ServerChoice';
 import { FailedStep, ReplaceOrMerge, SyncBusy } from '../../components/SyncSteps';
@@ -101,6 +101,8 @@ export default function RecoverScreen() {
 function LostDevices({ ids }: { ids: string[] }) {
   const names = useSettingsStore((s) => s.sync?.names ?? {});
   const overLimit = useAccess() === 'readOnly';
+  // Without a purchase there's room for no device: removing the lost ones doesn't help, only unlocking does.
+  const unpaid = useAccessStore((s) => s.entitlement?.tier === 'none');
   const [chosen, setChosen] = useState(() => new Set(ids));
   const { run, busy, error } = useAsyncAction();
   const toggle = (id: string) =>
@@ -144,7 +146,7 @@ function LostDevices({ ids }: { ids: string[] }) {
           </Pressable>
         ))}
       </View>
-      {overLimit ? <Hint className="ml-1 mt-3 leading-4">{t('recover.overLimit')}</Hint> : null}
+      {overLimit ? <Hint className="ml-1 mt-3 leading-4">{t(unpaid ? 'access.readOnlyNone' : 'recover.overLimit')}</Hint> : null}
       {error ? <ErrorText className="mt-3">{error}</ErrorText> : null}
       <Button
         label={chosen.size ? t('recover.removeN', { count: chosen.size }) : t('recover.removePhones')}
