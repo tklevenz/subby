@@ -27,6 +27,7 @@ export type SeaStep = 0 | 1 | 2;
  * the steps change without the dive. Its big porthole is the photo button on the first step, and shows the photo.
  *
  * Drawn on a 390 × 290 stage (the canvas's frame), scaled to the screen's width (and kept to a third of its height).
+ * On short screens (iPhone SE) the stage is narrower than the panel: the water reaches past it.
  */
 const STAGE_W = 390;
 const STAGE_H = 290;
@@ -67,6 +68,18 @@ function useTo(target: number, duration = DIVE_MS) {
     v.value = reduced ? target : withTiming(target, { duration, easing: Easing.inOut(Easing.cubic) });
   }, [target, duration, reduced, v]);
   return v;
+}
+
+/** A filled wavy shape covering `from`…`to`: its line at `y`, its flat side at `edge`. */
+function wave(y: number, rise: number, half: number, from: number, to: number, edge: number) {
+  const start = Math.floor(from / (2 * half)) * 2 * half;
+  let x = start + half;
+  let d = `M${start} ${y} Q${start + half / 2} ${y - rise} ${x} ${y}`;
+  while (x < to) {
+    x += half;
+    d += ` T${x} ${y}`;
+  }
+  return `${d} V${edge} H${start} Z`;
 }
 
 function Bob({ children, delay = 0, height = 6 }: { children: React.ReactNode; delay?: number; height?: number }) {
@@ -127,13 +140,16 @@ export function SeaScene({
   const insets = useSafeAreaInsets();
   const k = Math.min(width / STAGE_W, (height * 0.32) / STAGE_H);
   const panelH = STAGE_H * k + insets.top;
+  // How far the panel reaches past the stage, in stage units: on each side, and up behind the status bar.
+  const side = (width / k - STAGE_W) / 2;
+  const up = insets.top / k;
   const panelHeight = useTo(compact ? insets.top + 28 : panelH, 250);
   const panelStyle = useAnimatedStyle(() => ({ height: panelHeight.value }));
 
   const worldY = useTo(step === 0 ? 0 : -STAGE_H);
   const subX = useTo(SUB_AT[step][0]);
   const subY = useTo(SUB_AT[step][1]);
-  const mateX = useTo(step === 2 ? 188 : STAGE_W + 40, 1200);
+  const mateX = useTo(step === 2 ? 188 : STAGE_W + side + 40, 1200);
   const chest = useTo(step === 1 ? 1 : 0, 700);
 
   const worldStyle = useAnimatedStyle(() => ({ transform: [{ translateY: worldY.value }] }));
@@ -155,13 +171,18 @@ export function SeaScene({
       >
         {/* The water from the surface down to the floor; diving moves it up. */}
         <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: STAGE_W, height: STAGE_H * 2 }, worldStyle]} pointerEvents="none">
-          <Svg width={STAGE_W} height={STAGE_H * 2} viewBox={`0 0 ${STAGE_W} ${STAGE_H * 2}`}>
-            <Path d="M0 96 Q48 86 97 96 T195 96 T292 96 T390 96 V0 H0 Z" fill={colors.seaSurface} />
+          <Svg
+            width={STAGE_W + side * 2}
+            height={STAGE_H * 2 + up}
+            viewBox={`${-side} ${-up} ${STAGE_W + side * 2} ${STAGE_H * 2 + up}`}
+            style={{ position: 'absolute', left: -side, top: -up }}
+          >
+            <Path d={wave(96, 10, 97.5, -side, STAGE_W + side, -up)} fill={colors.seaSurface} />
             <Circle cx={318} cy={44} r={16} fill={colors.subMoon} />
             <Circle cx={326} cy={38} r={14} fill={colors.seaSurface} />
             <Circle cx={60} cy={330} r={2} fill={colors.subBubble} opacity={0.3} />
             <Circle cx={330} cy={380} r={2.5} fill={colors.subBubble} opacity={0.25} />
-            <Path d="M0 526 Q60 514 120 526 T240 526 T390 522 V580 H0 Z" fill={colors.seaFloor} />
+            <Path d={wave(526, 12, 120, -side, STAGE_W + side, STAGE_H * 2)} fill={colors.seaFloor} />
           </Svg>
           <Seaweed x={24} y={458} path="M12 68 Q6 46 14 32 Q20 18 14 4" delay={0} />
           <Seaweed x={344} y={458} path="M12 66 Q18 50 10 36" delay={900} />
