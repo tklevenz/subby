@@ -60,6 +60,13 @@ These block tickets further down.
 - [x] **S13 Audit 2026-11-21 (Gemini), server side.** Triaged 2026-11-21; false or by design: the Ed25519 verifier mismatch (both verifiers tested to agree), the zip bomb (fflate stops at the declared size), lock-screen visibility.
   - Done 2026-11-21: SEC-05 (a deleted `moved` record got past the 402 and the family caps; deleted moves now count), SEC-04 (member bodies 64 KB except `LARGE_ROUTES`, raw bytes only for photos, large bodies in flight capped per phone and server-wide), SEC-06 (the production compose passes the server only its own variables; the backup keys and ping URLs stay on the host). **Deploy, then check `/healthz`, a push and a photo upload.**
   - Done 2026-11-21, the rest: SEC-13 (a limiter per rule; open creating/claim/auth routes also per IPv6 /48), SEC-14 (push tokens only for active phones under the family lock and dropped by token, a live socket checked again once tracked, a photo written after its family was deleted is removed), SEC-22 (indexes on `devices`, `sessions`, `invites`, `push_tokens`, migration 0009; per-token push errors; 15 s timeouts for FCM, Google OAuth (one at a time) and Play), SEC-23 (old pre-deploy dumps swept nightly; kept unencrypted for a quick rollback), small-order X25519 box keys refused in the device log, `keys` for a deleted family answers 401. Left as is: the daily totals' per-family queries (once a day), the challenge used before the lock (a retry asks for a new one).
+- [ ] **S14 Post-quantum family keys** (decided 2026-12-03; before the dogfood run). Seal family keys with X25519 **and** ML-KEM, so encrypted data copied from the server today can't be opened by a future quantum computer. After launch it would need a two-step app rollout, new recovery keys and re-encrypting what's already synced; now only our own devices switch.
+  - Shared: an ML-KEM key pair derived from the same identity seed (recovery words stay 24 words), its public key in the signed device log (`create`, `add`, `setRecovery`) and covered by the invite's MAC. `seal` mixes both shared secrets and both public keys and ciphertexts into one key, under new labels; no fallback to X25519 alone. Derive the ML-KEM pair only when it's used (`deviceIdentity()` rebuilds the identity during normal syncs). `@noble/post-quantum` (0.7.1, pre-1.0): pin it exactly and read it first; test vectors for the new identity and the sealed box.
+  - To settle first: ML-KEM-768 or 1024 (reviewers of the 2026-11-30 lattice attack advise the highest level an app can afford), and its speed on the oldest test phone.
+  - Server: larger limits for these fields (`b64` stops at 1024 characters; an ML-KEM-768 public key is 1579). Deploy before the app.
+  - Our own family and the test families set up sync again (turn it off before updating), with a new recovery key. Ours has no purchase, only an `admin.js` grant: grant Family again to the new family id.
+  - Not included: signatures stay Ed25519 (forging them takes a quantum computer at the time, so they can change later).
+  - Wording for the website and store listings (O5, R2, R3), only once it ships: "end-to-end encrypted, with post-quantum protection". Never "quantum-proof" or "unbreakable".
 
 ## App
 
@@ -254,5 +261,6 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
 5. Operations O1–O4 and legal L1–L4, then the website (O5).
 6. Sync (2026-11-28): remove Move (A18), then A19–A22. A23 may wait.
 7. Family unlocks (P4, decided 2026-11-29).
-8. Dogfood (O9) on the production server with release builds.
-9. Store release R1–R6.
+8. Post-quantum family keys (S14, decided 2026-12-03).
+9. Dogfood (O9) on the production server with release builds.
+10. Store release R1–R6.
