@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   FILE_CHUNK,
   RECOVERY_SIGNER,
@@ -13,6 +15,7 @@ import {
   encrypt,
   encryptFile,
   fromBase64,
+  hexToBytes,
   isValidRecoveryWords,
   newIdentity,
   newRecoveryWords,
@@ -22,6 +25,7 @@ import {
   pairingCode,
   recoveryIdentity,
   seal,
+  setRandomSource,
   toBase64,
   utf8ToBytes,
   verifyDeviceLog,
@@ -75,17 +79,62 @@ describe('sealed boxes', () => {
     expect(openSealed(alice, box)).toEqual(familyKey);
     expect(() => openSealed(newIdentity(), box)).toThrow();
   });
+
+  it('fails on a flipped byte in either half of the ciphertext, or in the sealed key', () => {
+    const alice = newIdentity();
+    const box = seal(alice.box.publicKey, newSymmetricKey());
+    // ML-KEM-768's part, X25519's part, the nonce and the key itself.
+    for (const at of [5, 1100, 1130, box.length - 1]) {
+      const tampered = box.slice();
+      tampered[at] ^= 1;
+      expect(() => openSealed(alice, tampered)).toThrow();
+    }
+  });
+
+  it('refuses a box of the old X25519-only size, a cut-off one, and a small-order X25519 part', () => {
+    const alice = newIdentity();
+    const box = seal(alice.box.publicKey, newSymmetricKey());
+    for (const length of [0, 104, 1119, 1120, 1159, box.length - 1]) expect(() => openSealed(alice, box.subarray(0, length))).toThrow();
+    const zeroed = box.slice();
+    zeroed.fill(0, 1088, 1120);
+    expect(() => openSealed(alice, zeroed)).toThrow();
+  });
+
+  it('matches the X-Wing draft (draft-connolly-cfrg-xwing-kem-10, its first test vector)', () => {
+    const keys = xwing.keygen(hexToBytes('7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26'));
+    expect(bytesToHex(sha256(keys.publicKey))).toBe('2e816deebcd76c5c80d0cd2d174478871658e8e2ff42bc9d4a6e486372e856bb');
+    const eseed = '3cb1eea988004b93103cfb0aeefd2a686e01fa4a58e8a3639ca8a1e3f9ae57e235b8cc873c23dc62b8d260169afa2f75ab916a58d974918835d25e6a435085b2';
+    const { cipherText, sharedSecret } = xwing.encapsulate(keys.publicKey, hexToBytes(eseed));
+    expect(bytesToHex(sha256(cipherText))).toBe('17cd532d657e44c897ca6583e548a5424fc70bf54f99515a4d2bcf99e3469f33');
+    expect(bytesToHex(sharedSecret)).toBe('d2df0522128f09dd8e2c92b1e905c793d8f57a54c3da25861f10bf4ca613e384');
+    expect(xwing.decapsulate(cipherText, keys.secretKey)).toEqual(sharedSecret);
+  });
+
+  describe('with fixed randomness', () => {
+    afterEach(() => setRandomSource((n) => crypto.getRandomValues(new Uint8Array(n))));
+
+    // Any randomness from elsewhere (the library's default needs Web Crypto, which Hermes lacks) would change it.
+    it('always seals to the same bytes, all randomness from our source (test vector)', () => {
+      let next = 0;
+      setRandomSource((n) => new Uint8Array(n).map(() => next++ & 255));
+      const id = recoveryIdentity(`${'abandon '.repeat(23)}art`);
+      const box = seal(id.box.publicKey, new Uint8Array(32).fill(7));
+      expect(openSealed(id, box)).toEqual(new Uint8Array(32).fill(7));
+      expect(bytesToHex(sha256(box))).toBe(SEALED_VECTOR);
+    });
+  });
 });
 
 describe('recovery words', () => {
   // BIP39 test entropy 0x00…00 → "abandon … art". Pins the derivation so it never changes across versions
-  // (re-pinned once, before launch, for the subby/… labels on 2026-11-08; never again).
+  // (re-pinned twice, both before launch: for the subby/… labels on 2026-11-08, and the box key for X-Wing on
+  // 2026-12-03; never again).
   const ZERO_WORDS = `${'abandon '.repeat(23)}art`;
 
   it('derives a stable identity (test vector)', () => {
     const id = recoveryIdentity(ZERO_WORDS);
     expect(bytesToHex(id.sign.publicKey)).toBe(SIGN_VECTOR);
-    expect(bytesToHex(id.box.publicKey)).toBe(BOX_VECTOR);
+    expect(bytesToHex(sha256(id.box.publicKey))).toBe(BOX_VECTOR);
   });
 
   it('generates 24 valid words and tolerates sloppy typing', () => {
@@ -130,6 +179,8 @@ describe('device log', () => {
   const key1 = newSymmetricKey();
   const created = push([], phoneA, { type: 'create', deviceId: phoneA.id, keys: keysOf(phoneA.keys), familyKey: { epoch: 1, key: key1 } });
 
+  const addWithBox = (box: Uint8Array) => push(created, phoneA, { type: 'add', deviceId: phoneB.id, keys: { ...keysOf(phoneB.keys), box } });
+
   it('tracks adds and removes', () => {
     let log = push(created, phoneA, { type: 'add', deviceId: phoneB.id, keys: keysOf(phoneB.keys) });
     expect([...verifyDeviceLog(log).members.keys()]).toEqual([phoneA.id, phoneB.id]);
@@ -167,12 +218,34 @@ describe('device log', () => {
   });
 
   it('refuses a phone with a small-order box key (every seal to it would throw)', () => {
-    const zero = { ...keysOf(phoneB.keys), box: new Uint8Array(32) };
-    expect(() => verifyDeviceLog(push(created, phoneA, { type: 'add', deviceId: phoneB.id, keys: zero }))).toThrow('malformed keys');
     const high = new Uint8Array(32);
     high[0] = 1;
     high[31] = 0x80; // the top bit is ignored
-    expect(() => verifyDeviceLog(push(created, phoneA, { type: 'add', deviceId: phoneB.id, keys: { ...keysOf(phoneB.keys), box: high } }))).toThrow('malformed keys');
+    for (const x25519 of [new Uint8Array(32), high]) {
+      const box = phoneB.keys.box.publicKey.slice();
+      box.set(x25519, box.length - 32);
+      expect(() => seal(box, key1)).toThrow();
+      expect(() => verifyDeviceLog(addWithBox(box))).toThrow('malformed keys');
+    }
+  });
+
+  it('refuses a malformed ML-KEM key too, wherever the bad number is', () => {
+    // Pairs of 12-bit numbers in 3 bytes: 3329 (the first one too large) as the first, then the second of a pair.
+    for (const [at, bytes] of [[0, [0x01, 0x0d, 0x00]], [1149, [0x00, 0x10, 0xd0]]] as const) {
+      const box = phoneB.keys.box.publicKey.slice();
+      box.set(bytes, at);
+      expect(() => seal(box, key1)).toThrow();
+      expect(() => verifyDeviceLog(addWithBox(box))).toThrow('malformed keys');
+    }
+    // 3328 is the largest valid one.
+    const box = phoneB.keys.box.publicKey.slice();
+    box.set([0x00, 0x0d, 0xd0], 0);
+    expect(() => seal(box, key1)).not.toThrow();
+    expect(() => verifyDeviceLog(addWithBox(box))).not.toThrow();
+  });
+
+  it('never accepts an X25519-only key (from before ML-KEM), so nothing is sealed without it', () => {
+    expect(() => verifyDeviceLog(addWithBox(phoneB.keys.box.publicKey.slice(-32)))).toThrow('malformed keys');
   });
 
   it("never lets a device use the recovery key's id", () => {
@@ -334,7 +407,9 @@ describe('file encryption', () => {
 
 // Derived once from the zero-entropy words; must never change, or existing recovery keys stop working.
 const SIGN_VECTOR = '6d74091dd01450e79a0aa4abefa64302928f99b39afd21606cecff8c9cf0af8e';
-const BOX_VECTOR = '6181ce45de77d44067c101289e771c898797ba40ff294fec9f45200d37cf405b';
+/** sha256 of the box public key (it's 1216 bytes), and of a key sealed to it with fixed randomness. */
+const BOX_VECTOR = 'f6790a8f169c2d570d0fdbf6bf5e60280bb04dc66bcff70e772a7f1e012a8612';
+const SEALED_VECTOR = '23e294a1ce593b07e2f042490472c85ade26ad3acd1976ec6496a2c7f3d99bd5';
 
 describe('u64', () => {
   it('encodes big-endian across the 32-bit boundary', async () => {

@@ -1,20 +1,37 @@
-import { ed25519, x25519 } from '@noble/curves/ed25519.js';
+import { ed25519 } from '@noble/curves/ed25519.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js';
 import { concatBytes, utf8ToBytes } from './bytes';
 import { decrypt, encrypt } from './aead';
 import { randomBytes } from './random';
 
 export type KeyPair = { secretKey: Uint8Array; publicKey: Uint8Array };
-/** A device (or the recovery key) has a signing pair for auth and the device log, and a box pair to receive keys. */
-export type IdentityKeys = { sign: KeyPair; box: KeyPair };
+/**
+ * A device (or the recovery key) has a signing pair for auth and the device log, and a box pair to receive keys.
+ * The box pair is X-Wing (X25519 and ML-KEM-768 in one): a sealed key copied today stays closed unless both are broken,
+ * so also to a later quantum computer. Its public key is made on first use: it's slow, and most syncs only sign.
+ */
+export type IdentityKeys = { readonly sign: KeyPair; readonly box: KeyPair };
+
+/** An X-Wing public key: ML-KEM-768's (1184 bytes), then X25519's (32). */
+export const BOX_KEY_BYTES = 1216;
+const BOX_CIPHERTEXT_BYTES = 1120;
 
 /** Both pairs from one 32-byte seed (domain-separated), so the recovery words can rebuild them. */
 export function identityFromSeed(seed: Uint8Array): IdentityKeys {
   const derive = (info: string) => hkdf(sha256, seed, undefined, utf8ToBytes(info), 32);
+  // X-Wing's secret key is its seed, so opening a sealed key never needs the public one.
+  const boxSeed = derive('subby/identity/box/v2');
+  let boxPublicKey: Uint8Array | undefined;
   return {
     sign: ed25519.keygen(derive('subby/identity/sign/v1')),
-    box: x25519.keygen(derive('subby/identity/box/v1')),
+    box: {
+      secretKey: boxSeed,
+      get publicKey() {
+        return (boxPublicKey ??= xwing.getPublicKey(boxSeed));
+      },
+    },
   };
 }
 
@@ -45,21 +62,21 @@ export function verify(signPublicKey: Uint8Array, message: Uint8Array, signature
   }
 }
 
-const sealKey = (shared: Uint8Array, ephemeral: Uint8Array, recipient: Uint8Array) =>
-  hkdf(sha256, shared, concatBytes(ephemeral, recipient), utf8ToBytes('subby/seal/v1'), 32);
+// X-Wing's shared secret already depends on the recipient's key; the salt binds the whole ciphertext too.
+const sealKey = (shared: Uint8Array, cipherText: Uint8Array) => hkdf(sha256, shared, cipherText, utf8ToBytes('subby/seal/v2'), 32);
 
 /**
  * Anonymous sealed box: only the holder of `recipientBoxPublicKey`'s secret can open it. Used to hand the
- * family key to a device or to the recovery key. Output: ephemeral public key (32) || nonce || ciphertext.
+ * family key to a device or to the recovery key. Output: X-Wing ciphertext (1120) || nonce || ciphertext.
  */
 export function seal(recipientBoxPublicKey: Uint8Array, plaintext: Uint8Array): Uint8Array {
-  const eph = x25519.keygen(randomBytes(32));
-  const shared = x25519.getSharedSecret(eph.secretKey, recipientBoxPublicKey);
-  return concatBytes(eph.publicKey, encrypt(sealKey(shared, eph.publicKey, recipientBoxPublicKey), plaintext));
+  // Always our own random source: the library's default needs Web Crypto, which Hermes doesn't have.
+  const { cipherText, sharedSecret } = xwing.encapsulate(recipientBoxPublicKey, randomBytes(64));
+  return concatBytes(cipherText, encrypt(sealKey(sharedSecret, cipherText), plaintext));
 }
 
 export function openSealed(keys: IdentityKeys, box: Uint8Array): Uint8Array {
-  const eph = box.subarray(0, 32);
-  const shared = x25519.getSharedSecret(keys.box.secretKey, eph);
-  return decrypt(sealKey(shared, eph, keys.box.publicKey), box.subarray(32));
+  const cipherText = box.subarray(0, BOX_CIPHERTEXT_BYTES);
+  const shared = xwing.decapsulate(cipherText, keys.box.secretKey);
+  return decrypt(sealKey(shared, cipherText), box.subarray(BOX_CIPHERTEXT_BYTES));
 }

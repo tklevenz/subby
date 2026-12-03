@@ -18,6 +18,7 @@ The server is untrusted. Phones believe only what the signed device log and thei
 - **One bad record never stops sync:** skip what doesn't open or validate. Only a record of an epoch without a key fails the run (the next run fetches the key).
 - **Bounded work for a hostile server:** the restore count only goes up and a phone resyncs at most once per 6 hours (`resyncedAt`); pushed ids the server answers neither way are held for the run, so a push can't loop.
 - **Real store purchases go only to the official server** (`isOfficialServer`, `canBuyOn`): a purchase token can move the family's unlock to whoever presents it.
+- **Family keys are sealed post-quantum:** a box key is X-Wing (X25519 and ML-KEM-768 in one, `@noble/post-quantum`, pinned exactly: read the diff before upgrading). The device log refuses any other box key, so nothing is ever sealed with X25519 alone. `identity.box.publicKey` is made on first use (slow without a JIT): don't touch it in a normal sync run. Signatures are still Ed25519.
 - Crypto: `@noble/*` and `@scure/bip39` only. React Native sets the random source (`setRandomSource` with `expo-crypto`; `keystore.ts` does it on import). The signature verifier is swappable (`setSignatureVerifier`, the server uses OpenSSL): a replacement may be stricter than noble's ZIP-215 rules, never looser.
 
 ## Data rules

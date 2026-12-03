@@ -29,9 +29,9 @@ export const OPEN_BODY_LIMIT = 64 * 1024;
 const LARGE_ROUTES = new Map([
   ['POST /v1/sync/push', MAX_REQUEST_BYTES],
   ['PUT /v1/blobs/:id', MAX_BLOB_BYTES + 1],
-  ['POST /v1/families/me/log/restore', 2 * 1024 * 1024],
-  ['POST /v1/keys/grant', 1024 * 1024],
-  ['POST /v1/keys/rotate', 1024 * 1024],
+  ['POST /v1/families/me/log/restore', 4 * 1024 * 1024],
+  ['POST /v1/keys/grant', 2 * 1024 * 1024],
+  ['POST /v1/keys/rotate', 2 * 1024 * 1024],
 ]);
 /** Only photos arrive as raw bytes. */
 const RAW_ROUTE = 'PUT /v1/blobs/:id';

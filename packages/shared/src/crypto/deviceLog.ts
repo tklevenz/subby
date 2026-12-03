@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes, equalBytes, fromBase64, toBase64, u64, utf8ToBytes } from './bytes';
-import { openSealed, sign, verify, type IdentityKeys } from './keys';
+import { BOX_KEY_BYTES, openSealed, sign, verify, type IdentityKeys } from './keys';
 
 /** Signer id used by entries the recovery key signs (enrolling a device after every phone was lost). */
 export const RECOVERY_SIGNER = 'recovery';
@@ -159,9 +159,10 @@ const keysOf = (e: DeviceLogEntry): Member => {
   if (!e.signKey || !e.boxKey) throw new Error(`Device log entry ${e.index} is missing keys`);
   const keys = { signKey: fromBase64(e.signKey), boxKey: fromBase64(e.boxKey) };
   // A malformed key in the (immutable) log would make every later seal to it throw, and so every rotation.
-  if (keys.signKey.length !== 32 || keys.boxKey.length !== 32) throw new Error(`Device log entry ${e.index} has malformed keys`);
-  // A small-order box key makes every seal to it throw, so no rotation could finish until that phone is removed.
-  if (isLowOrderBoxKey(keys.boxKey)) throw new Error(`Device log entry ${e.index} has malformed keys`);
+  // The length also refuses the X25519-only keys from before S14: nothing is ever sealed without ML-KEM.
+  if (keys.signKey.length !== 32 || keys.boxKey.length !== BOX_KEY_BYTES) throw new Error(`Device log entry ${e.index} has malformed keys`);
+  // Either half being unusable makes every seal to it throw, so no rotation could finish until that phone is removed.
+  if (!isMlKemKey(keys.boxKey) || isLowOrderBoxKey(keys.boxKey)) throw new Error(`Device log entry ${e.index} has malformed keys`);
   return keys;
 };
 
@@ -175,10 +176,21 @@ const LOW_ORDER = new Set([
   'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
   'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
 ]);
+/** The X25519 half is a box key's last 32 bytes. */
 const isLowOrderBoxKey = (key: Uint8Array) => {
-  const masked = Uint8Array.from(key);
-  masked[31] = key[31]! & 0x7f;
+  const masked = key.slice(-32);
+  masked[31] = masked[31]! & 0x7f;
   return LOW_ORDER.has(bytesToHex(masked));
+};
+
+/** FIPS 203's check of an ML-KEM-768 key: 768 packed 12-bit numbers, each below 3329 (else encapsulating throws). */
+const isMlKemKey = (key: Uint8Array) => {
+  for (let i = 0; i < 1152; i += 3) {
+    const a = key[i]! | ((key[i + 1]! & 0x0f) << 8);
+    const b = (key[i + 1]! >> 4) | (key[i + 2]! << 4);
+    if (a >= 3329 || b >= 3329) return false;
+  }
+  return true;
 };
 
 /**

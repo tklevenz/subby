@@ -17,6 +17,8 @@ const b64Of = (max: number) =>
     .regex(/^[A-Za-z0-9_-]*$/, 'Expected base64url')
     .refine((s) => s.length % 4 !== 1, 'Not valid base64url');
 const b64 = b64Of(1024);
+/** Box public keys (1622 characters) and keys sealed to them (1590): ML-KEM's are long. */
+const b64Box = b64Of(2048);
 /** Postgres integer columns (epochs, log indexes) hold 32 bits. */
 const int32 = z.number().int().nonnegative().max(2 ** 31 - 1);
 const uuid = z.uuid();
@@ -31,7 +33,7 @@ export const DeviceLogEntrySchema = z
     /** A device's UUID; `'recovery'` only on setRecovery (which names the recovery key). */
     deviceId: recipient,
     signKey: b64.nullable(),
-    boxKey: b64.nullable(),
+    boxKey: b64Box.nullable(),
     epoch: int32.positive().nullable(),
     keyHash: b64.nullable(),
     closedSeq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
@@ -48,7 +50,7 @@ export const CreateFamilySchema = z.object({
   familyId: uuid,
   entry: DeviceLogEntrySchema,
   /** The epoch-1 family key, sealed to the creating device. */
-  sealedKey: b64,
+  sealedKey: b64Box,
 });
 
 /**
@@ -100,7 +102,7 @@ export type KeysResponse = {
 /** POST /v1/keys/grant: give a new member (or the recovery key) all existing epochs. */
 export const GrantKeysSchema = z.object({
   recipient,
-  keys: z.array(z.object({ epoch: int32.positive(), sealed: b64 })).min(1).max(10_000),
+  keys: z.array(z.object({ epoch: int32.positive(), sealed: b64Box })).min(1).max(10_000),
 });
 
 /**
@@ -109,7 +111,7 @@ export const GrantKeysSchema = z.object({
  */
 export const RotateKeysSchema = z.object({
   entry: DeviceLogEntrySchema,
-  sealed: z.record(recipient, b64).refine((r) => Object.keys(r).length <= 1000, 'Too many recipients'),
+  sealed: z.record(recipient, b64Box).refine((r) => Object.keys(r).length <= 1000, 'Too many recipients'),
 });
 
 // --- invites (pairing) --------------------------------------------------------------------------------
@@ -125,7 +127,7 @@ export const ClaimInviteSchema = z.object({
   claimKey: b64,
   deviceId: uuid,
   signKey: b64,
-  boxKey: b64,
+  boxKey: b64Box,
   mac: b64,
 });
 

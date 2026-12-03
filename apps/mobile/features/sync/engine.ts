@@ -356,9 +356,11 @@ export async function refreshKeys(api: SyncSession, state?: DeviceLogState) {
   const keys = loadFamilyKeys();
   const res = await api.keys();
   let changed = false;
+  let identity: ReturnType<typeof deviceIdentity> | undefined;
   for (const k of res.keys) {
     if (keys.has(k.epoch)) continue;
-    keys.set(k.epoch, openFamilyKey(deviceIdentity(), log, k.epoch, fromBase64(k.sealed)));
+    identity ??= deviceIdentity();
+    keys.set(k.epoch, openFamilyKey(identity, log, k.epoch, fromBase64(k.sealed)));
     changed = true;
   }
   if (changed) saveFamilyKeys(keys);
