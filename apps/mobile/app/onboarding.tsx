@@ -64,7 +64,7 @@ export default function Onboarding() {
         onClose={() => setMenu(false)}
         onChange={(photoUri) => setChild((c) => ({ ...c, photoUri }))}
       />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 16 }}>
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 16 }}>
         {step === 0 ? <FirstChild child={child} onChange={setChild} birth={birth} onBirth={setBirth} onNext={() => setStep(1)} /> : null}
         {step === 1 ? <KeepSafe name={child.name} onNext={() => setStep(2)} /> : null}
         {step === 2 ? <Share child={child} birth={birth} /> : null}
