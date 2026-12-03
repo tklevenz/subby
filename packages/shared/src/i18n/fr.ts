@@ -967,6 +967,7 @@ export const fr: Translation = {
   'access.pending': 'Le paiement n’est pas encore passé. Subby finalisera l’achat dès qu’il le sera.',
   'access.sendLater': 'L’achat a bien été effectué, mais le serveur était injoignable. Subby l’enverra de nouveau à la prochaine synchronisation.',
   'access.refunded': 'Selon la boutique, cet achat a été remboursé ou annulé : il ne débloque donc plus la synchronisation.',
+  'access.restoreFailed': 'La boutique n’a pas pu vérifier vos achats pour le moment. Réessayez plus tard ou touchez Subby Family : ce que ce compte possède déjà n’est pas facturé une deuxième fois.',
   'access.inUseTitle': 'Cet achat débloque une autre famille',
   'access.inUseMove': 'Le transférer ici',
   'access.bannerReadOnly': 'Ce que vous notez ici n’est pas partagé avec votre famille. Débloquez Subby Sync pour le synchroniser.',

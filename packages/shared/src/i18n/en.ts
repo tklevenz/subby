@@ -1024,6 +1024,7 @@ export const en = {
   'access.pending': "The payment isn't through yet. Subby finishes the purchase as soon as it is.",
   'access.sendLater': "The purchase went through, but the server couldn't be reached. Subby sends it again on the next sync.",
   'access.refunded': "The store says this purchase was refunded or cancelled, so it doesn't unlock sync any more.",
+  'access.restoreFailed': "The store couldn't check your purchases just now. Try again later, or tap Subby Family: what this store account already owns isn't charged again.",
   'access.inUseTitle': 'This purchase unlocks another family',
   'access.inUseMove': 'Move it here',
   'access.bannerReadOnly': 'What you log here isn’t shared with your family. Unlock Subby Sync to sync it.',

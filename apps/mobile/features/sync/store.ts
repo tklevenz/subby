@@ -148,15 +148,23 @@ export async function finish(p: Purchase) {
  * This store account's purchases of our products (for Restore). `quiet`: on iOS, without asking the store to sync
  * first, which can ask for the Apple ID password (only for a check nobody asked for). Android always asks Play
  * first: without it, the quiet check after a rejoin found no unlock that Restore then found.
+ *
+ * Nothing found after that sync failed isn't "no purchase": Apple's `AppStore.sync()` can fail right after the
+ * sign-in (seen in the sandbox, 2026-12-03), and a reinstalled app knows no purchases until it worked.
  */
 export async function ownedPurchases({ quiet = false } = {}): Promise<{ purchase: Purchase; kind: ProductKind }[]> {
   if (!(await connect())) throw new Error(t('access.storeUnavailable'));
   const m = iap()!;
-  if (!quiet || Platform.OS === 'android') await m.restorePurchases().catch(() => {});
+  let failed: unknown;
+  if (!quiet || Platform.OS === 'android') await m.restorePurchases().catch((e: unknown) => (failed = e));
   const owned: { purchase: Purchase; kind: ProductKind }[] = [];
   for (const p of await m.getAvailablePurchases()) {
     const kind = productKind(p.productId);
     if (kind && p.purchaseState === 'purchased' && p.purchaseToken) owned.push({ purchase: p, kind });
+  }
+  if (!owned.length && failed !== undefined) {
+    const e = storeError(m, failed);
+    throw e instanceof PurchaseCancelled ? e : new Error(t('access.restoreFailed'));
   }
   return owned;
 }

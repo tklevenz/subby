@@ -967,6 +967,7 @@ export const de: Translation = {
   'access.pending': 'Die Zahlung ist noch nicht durch. Subby schließt den Kauf ab, sobald sie da ist.',
   'access.sendLater': 'Der Kauf hat geklappt, aber der Server war nicht erreichbar. Subby sendet ihn beim nächsten Abgleich erneut.',
   'access.refunded': 'Laut Store wurde dieser Kauf erstattet oder storniert, deshalb schaltet er die Synchronisierung nicht mehr frei.',
+  'access.restoreFailed': 'Der Store konnte deine Käufe gerade nicht prüfen. Versuch es später noch einmal oder tippe auf Subby Family: Was diesem Store-Konto schon gehört, wird nicht noch einmal berechnet.',
   'access.inUseTitle': 'Dieser Kauf schaltet eine andere Familie frei',
   'access.inUseMove': 'Hierher verschieben',
   'access.bannerReadOnly': 'Was du hier einträgst, wird nicht mit deiner Familie geteilt. Schalte Subby Sync frei, um es zu synchronisieren.',

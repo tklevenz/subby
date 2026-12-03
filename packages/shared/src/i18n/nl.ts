@@ -967,6 +967,7 @@ export const nl: Translation = {
   'access.pending': 'De betaling is nog niet rond. Subby rondt de aankoop af zodra die rond is.',
   'access.sendLater': 'De aankoop is gelukt, maar de server was niet bereikbaar. Subby stuurt hem bij de volgende synchronisatie opnieuw.',
   'access.refunded': 'Volgens de store is deze aankoop terugbetaald of geannuleerd, dus ontgrendelt hij de synchronisatie niet meer.',
+  'access.restoreFailed': 'De store kon je aankopen nu niet controleren. Probeer het later opnieuw of tik op Subby Family: wat dit store-account al heeft, wordt niet nog een keer in rekening gebracht.',
   'access.inUseTitle': 'Deze aankoop ontgrendelt een ander gezin',
   'access.inUseMove': 'Hierheen verplaatsen',
   'access.bannerReadOnly': 'Wat je hier logt, wordt niet gedeeld met je gezin. Ontgrendel Subby Sync om het te synchroniseren.',

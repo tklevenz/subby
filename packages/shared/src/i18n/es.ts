@@ -967,6 +967,7 @@ export const es: Translation = {
   'access.pending': 'El pago aún no se ha completado. Subby terminará la compra en cuanto se complete.',
   'access.sendLater': 'La compra se realizó, pero no se pudo contactar con el servidor. Subby la enviará de nuevo en la próxima sincronización.',
   'access.refunded': 'Según la tienda, esta compra se reembolsó o se canceló, así que ya no desbloquea la sincronización.',
+  'access.restoreFailed': 'La tienda no pudo comprobar tus compras en este momento. Inténtalo más tarde o toca Subby Family: lo que esta cuenta de la tienda ya tiene no se vuelve a cobrar.',
   'access.inUseTitle': 'Esta compra desbloquea otra familia',
   'access.inUseMove': 'Trasladarlo aquí',
   'access.bannerReadOnly': 'Lo que registras aquí no se comparte con tu familia. Desbloquea Subby Sync para sincronizarlo.',

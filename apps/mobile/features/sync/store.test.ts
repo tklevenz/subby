@@ -223,6 +223,19 @@ describe('ownedPurchases', () => {
     await store.ownedPurchases();
     expect(iap.restorePurchases).toHaveBeenCalledTimes(2);
   });
+
+  it("says so when the store couldn't be asked, instead of finding nothing; a cancelled sign-in stays quiet", async () => {
+    platform.OS = 'ios';
+    iap.available = [];
+    iap.restorePurchases.mockRejectedValueOnce(new Error('Unable to Complete Request'));
+    await expect(store.ownedPurchases()).rejects.toThrow(/couldn't check your purchases/);
+    iap.restorePurchases.mockRejectedValueOnce({ code: 'user-cancelled' });
+    await expect(store.ownedPurchases()).rejects.toBeInstanceOf(store.PurchaseCancelled);
+    // What the phone already knows still counts.
+    iap.available = [bought()];
+    iap.restorePurchases.mockRejectedValueOnce(new Error('Unable to Complete Request'));
+    expect(await store.ownedPurchases()).toHaveLength(1);
+  });
 });
 
 describe('unsentPurchases', () => {
