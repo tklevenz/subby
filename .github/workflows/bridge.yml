@@ -27,8 +27,11 @@ jobs:
         with:
           context: .
           file: apps/bridge/Dockerfile
+          push: true
           platforms: linux/amd64,linux/arm64
           build-args: VERSION=${{ env.VERSION }}
           tags: |
             ghcr.io/tklevenz/subby-bridge:${{ env.VERSION }}
             ghcr.io/tklevenz/subby-bridge:latest
+      # Fails unless the image is really there.
+      - run: docker buildx imagetools inspect "ghcr.io/tklevenz/subby-bridge:$VERSION"

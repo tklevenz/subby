@@ -1,6 +1,7 @@
 import { chownSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import type { MqttOptions } from './homeassistant';
 
 const env = process.env;
@@ -35,12 +36,12 @@ export const brokerOf = ({ host, port, ssl, username, password }: MqttService) =
 function mqttService(socketPath: string): Promise<MqttService> {
   return new Promise((resolve, reject) => {
     const req = request({ socketPath, path: '/services/mqtt' }, (res) => {
-      let text = '';
-      res.on('data', (chunk: Buffer) => (text += chunk.toString()));
-      res.on('end', () => {
-        if (res.statusCode === 200) resolve((JSON.parse(text) as { data: MqttService }).data);
-        else reject(new Error('Home Assistant has no MQTT broker. Install the Mosquitto broker app, or set mqtt_url in the configuration'));
-      });
+      text(res)
+        .then((body) => {
+          if (res.statusCode !== 200) throw new Error('Home Assistant has no MQTT broker. Install the Mosquitto broker app, or set mqtt_url in the configuration');
+          return (JSON.parse(body) as { data: MqttService }).data;
+        })
+        .then(resolve, reject);
     });
     req.on('error', reject).end();
   });

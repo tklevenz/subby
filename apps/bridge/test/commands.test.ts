@@ -78,7 +78,7 @@ describe('switches and buttons', () => {
 
   it('a feed never ends before it starts, when the phone that started it has a fast clock', () => {
     const now = Date.now();
-    entry({ type: 'feed', method: 'breast', timerSide: 'left', timerStartedAt: now + 5000 } as LogPayload, now + 5000, null);
+    entry({ type: 'feed', method: 'breast', timerSide: 'left', timerSideSince: now + 5000 } as LogPayload, now + 5000, null);
     commands.run(emma, 'breastfeeding_left', 'OFF', now);
     expect(logs()[0].endedAt).toBe(now + 5000);
   });

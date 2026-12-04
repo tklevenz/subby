@@ -27,8 +27,21 @@ async function runPair() {
   store.close();
 }
 
+/** Docker restarts the container. Home Assistant doesn't, and after a reboot its broker may still be starting. */
+async function retry<T>(attempt: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await attempt();
+    } catch (e) {
+      if (!isApp) throw e;
+      console.error(e instanceof Error ? e.message : e);
+      await sleep(10_000);
+    }
+  }
+}
+
 async function runBridge() {
-  const { mqtt, language } = await readConfig();
+  const { mqtt, language } = await retry(readConfig);
   for (const [locale, catalog] of Object.entries(TRANSLATIONS)) registerCatalog(locale as Locale, catalog);
   setLocale(pickLocale([language]));
 
@@ -48,15 +61,7 @@ async function runBridge() {
     publish();
     running.request();
   };
-  while (!ha) {
-    ha = await HomeAssistant.connect(mqtt, store, onChange).catch(async (e: Error) => {
-      // Docker restarts the container. Home Assistant doesn't, and after a reboot its broker may still be starting.
-      if (!isApp) throw e;
-      console.error(e.message);
-      await sleep(10_000);
-      return null;
-    });
-  }
+  ha = await retry(() => HomeAssistant.connect(mqtt, store, onChange));
   running.start();
   setInterval(publish, 60_000);
   console.log('Running.');
