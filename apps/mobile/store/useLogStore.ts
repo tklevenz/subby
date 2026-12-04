@@ -26,8 +26,10 @@ interface LogState {
   logs: LogEntry[];
   /** Oldest startedAt currently loaded; older entries are paged in by loadOlder(). */
   loadedSince: number;
-  /** Bumped on every write, including to entries outside the loaded window (see useLogQuery). */
+  /** Bumped whenever entries may have changed, reloads after a sync included: readers re-read on it (see useLogQuery). */
   revision: number;
+  /** Bumped only by writes made on this phone: what there is to sync (see useSyncEngine). */
+  writeRevision: number;
 
   loadLogs: (childId: string) => Promise<void>;
   /** No child left (the last one deleted elsewhere, or by a restore): nothing loaded. */
@@ -100,6 +102,7 @@ export const useLogStore = create<LogState>((set, get) => ({
   logs: [],
   loadedSince: 0,
   revision: 0,
+  writeRevision: 0,
 
   unload: () => set((s) => ({ activeChildId: null, logs: [], revision: s.revision + 1 })),
 
@@ -131,7 +134,7 @@ export const useLogStore = create<LogState>((set, get) => ({
     const entry = newEntry(childId, payload, startedAt, times.endedAt !== undefined ? times.endedAt : timed ? startedAt : null);
 
     await db.insert(schema.logsTable).values(entry);
-    set((state) => ({ logs: [entry, ...state.logs].sort(byStartedDesc), revision: state.revision + 1 }));
+    set((state) => ({ logs: [entry, ...state.logs].sort(byStartedDesc), revision: state.revision + 1, writeRevision: state.writeRevision + 1 }));
     return entry;
   },
 
@@ -219,6 +222,7 @@ async function writeLogsNow(get: () => LogState, set: StoreApi<LogState>['setSta
     return {
       logs: [...others, ...edits.map((e) => e.after).filter(inWindow), ...added].sort(byStartedDesc),
       revision: state.revision + 1,
+      writeRevision: state.writeRevision + 1,
     };
   });
 }

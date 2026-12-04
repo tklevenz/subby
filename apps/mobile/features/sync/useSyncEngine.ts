@@ -28,8 +28,9 @@ export function useSyncEngine(ready: boolean) {
     };
     start();
     const unsubs = [
-      useLogStore.subscribe((s, prev) => s.revision !== prev.revision && requestSync()),
-      useChildStore.subscribe((s, prev) => s.children !== prev.children && requestSync()),
+      // Local writes only: a run reloads the stores after applying something, which mustn't start another one.
+      useLogStore.subscribe((s, prev) => s.writeRevision !== prev.writeRevision && requestSync()),
+      useChildStore.subscribe((s, prev) => s.writeRevision !== prev.writeRevision && requestSync()),
       // Set up or turned off on the Sync screen.
       useSettingsStore.subscribe((s, prev) => {
         if (!!s.sync === !!prev.sync) return;

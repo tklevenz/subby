@@ -502,10 +502,10 @@ describe.skipIf(!reachable)('hardening', () => {
     });
 
     it('takes the live socket token from a header, and from the URL for older apps', async () => {
-      const a = await family();
+      const { a, b } = await pairedFamily();
       for (const inUrl of [false, true]) {
         const live = await a.live({ inUrl });
-        await a.push([a.seal('log', randomUUID(), {})]);
+        await b.push([b.seal('log', randomUUID(), {})]); // a phone isn't told of its own push
         const until = Date.now() + 2000;
         while (!live.messages.some((m) => m.type === 'seq') && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
         expect(live.messages.some((m) => m.type === 'seq')).toBe(true);

@@ -25,8 +25,8 @@ const background = vi.hoisted(() => ({ setUpBackgroundSync: vi.fn(async () => {}
 vi.mock('./background', () => background);
 // The stores, as plain state (their own tests cover what they do).
 vi.mock('../../store/useSettingsStore', async () => ({ useSettingsStore: (await import('zustand')).create(() => ({ sync: null as SyncSettings | null })) }));
-vi.mock('../../store/useLogStore', async () => ({ useLogStore: (await import('zustand')).create(() => ({ revision: 0 })) }));
-vi.mock('../../store/useChildStore', async () => ({ useChildStore: (await import('zustand')).create(() => ({ children: [] as object[] })) }));
+vi.mock('../../store/useLogStore', async () => ({ useLogStore: (await import('zustand')).create(() => ({ revision: 0, writeRevision: 0 })) }));
+vi.mock('../../store/useChildStore', async () => ({ useChildStore: (await import('zustand')).create(() => ({ children: [] as object[], writeRevision: 0 })) }));
 vi.mock('./state', async () => ({
   useSyncStore: (await import('zustand')).create(() => ({ phase: 'off', newDevices: [] as string[], pending: 0 })),
 }));
@@ -79,11 +79,19 @@ describe('useSyncEngine', () => {
   it('asks for a run after every write, debounced by the engine', async () => {
     renderHook(() => useSyncEngine(true));
     engine.requestSync.mockClear();
-    act(() => useLogStore.setState({ revision: 1 }));
-    act(() => useChildStore.setState({ children: [{} as never] }));
+    act(() => useLogStore.setState({ revision: 1, writeRevision: 1 }));
+    act(() => useChildStore.setState({ children: [{} as never], writeRevision: 1 }));
     expect(engine.requestSync.mock.calls).toEqual([[], []]);
-    act(() => useLogStore.setState({ revision: 1 })); // no change
+    act(() => useLogStore.setState({ writeRevision: 1 })); // no change
     expect(engine.requestSync).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for none when the stores only reload (a run applied something, another child, older entries)', () => {
+    renderHook(() => useSyncEngine(true));
+    engine.requestSync.mockClear();
+    act(() => useLogStore.setState((s) => ({ revision: s.revision + 1 })));
+    act(() => useChildStore.setState({ children: [{} as never, {} as never] }));
+    expect(engine.requestSync).not.toHaveBeenCalled();
   });
 
   it('stops the socket and the background tasks when sync is turned off', () => {
@@ -124,7 +132,7 @@ describe('useSyncEngine', () => {
     const { unmount } = renderHook(() => useSyncEngine(true));
     unmount();
     engine.requestSync.mockClear();
-    act(() => useLogStore.setState({ revision: 99 }));
+    act(() => useLogStore.setState({ writeRevision: 99 }));
     expect(engine.requestSync).not.toHaveBeenCalled();
     expect(rn.appState).toEqual([]);
     expect(live.closeLive).toHaveBeenCalled();

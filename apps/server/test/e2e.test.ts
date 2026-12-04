@@ -765,9 +765,15 @@ describe.skipIf(!reachable)('sync server', () => {
   it('notifies open apps live', async () => {
     const { a, b } = await pairedFamily();
     const live = await b.live();
+    const own = await a.live();
     await a.push([a.seal('log', randomUUID(), {})]);
     await until(() => live.messages.some((m) => m.type === 'seq'));
+    // Not the phone that pushed: it knows, and would sync once more for nothing. It still hears of others' changes.
+    expect(own.messages.filter((m) => m.type === 'seq')).toEqual([]);
+    await b.push([b.seal('log', randomUUID(), {})]);
+    await until(() => own.messages.some((m) => m.type === 'seq'));
     live.close();
+    own.close();
   });
 
   it('never stores readable data', async () => {

@@ -11,6 +11,8 @@ export type ChildInput = Pick<Child, 'name' | 'birthDate'> &
 
 interface ChildState {
   children: Child[];
+  /** Bumped only by writes made on this phone, not by reloads (see useSyncEngine). */
+  writeRevision: number;
   hydrate: () => Promise<void>;
   addChild: (input: ChildInput) => Promise<Child>;
   updateChild: (id: string, patch: Partial<ChildInput>) => Promise<void>;
@@ -45,6 +47,7 @@ export async function childSummary(childId: string): Promise<{ total: number; fi
 
 export const useChildStore = create<ChildState>((set, get) => ({
   children: [],
+  writeRevision: 0,
 
   hydrate: async () => {
     const rows = await db
@@ -81,7 +84,7 @@ export const useChildStore = create<ChildState>((set, get) => ({
         .where(notInArray(schema.logsTable.childId, db.select({ id: schema.childrenTable.id }).from(schema.childrenTable)));
     }
 
-    set((state) => ({ children: [...state.children, child] }));
+    set((state) => ({ children: [...state.children, child], writeRevision: state.writeRevision + 1 }));
     return child;
   },
 
@@ -99,6 +102,7 @@ export const useChildStore = create<ChildState>((set, get) => ({
       .where(eq(schema.childrenTable.id, id));
     set((state) => ({
       children: state.children.map((c) => (c.id === id ? { ...c, ...change, updatedAt: now, syncStatus: 'pending' } : c)),
+      writeRevision: state.writeRevision + 1,
     }));
   },
 
@@ -126,6 +130,6 @@ export const useChildStore = create<ChildState>((set, get) => ({
     deletePhoto(child?.photoUri);
     for (const { payload } of notes) deletePhoto(notePhoto(payload));
 
-    set((state) => ({ children: state.children.filter((c) => c.id !== id) }));
+    set((state) => ({ children: state.children.filter((c) => c.id !== id), writeRevision: state.writeRevision + 1 }));
   },
 }));

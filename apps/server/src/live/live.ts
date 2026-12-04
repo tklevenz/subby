@@ -27,10 +27,14 @@ export class LiveBus {
     }
   }
 
-  /** Notifies every open app in the family. Messages carry no data; apps then pull or re-read. */
-  publish(familyId: string, message: LiveMessage) {
+  /**
+   * Notifies every open app in the family, except the device that made the change (`except`), if given: it knows.
+   * Messages carry no data; apps then pull or re-read.
+   */
+  publish(familyId: string, message: LiveMessage, except?: string) {
     const text = JSON.stringify(message);
     for (const socket of this.sockets.get(familyId) ?? []) {
+      if (except !== undefined && (socket as WebSocket & { deviceId?: string }).deviceId === except) continue;
       if (socket.readyState === socket.OPEN) socket.send(text);
     }
   }

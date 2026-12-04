@@ -22,6 +22,7 @@ import {
 import { Button, Card, FieldLabel, Row, Segmented, TextField, ErrorText, WarningText, Lead, Hint } from '../../components/ui';
 import { BBClient, BBError } from '../../features/import/babybuddy/client';
 import { previewImport, runImport, type ImportPreview, type ImportProgress, type ImportResult } from '../../features/import/babybuddy/importer';
+import { requestSync } from '../../features/sync/engine';
 import { useChildStore } from '../../store/useChildStore';
 import { useLogStore } from '../../store/useLogStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -145,6 +146,8 @@ export default function BabyBuddyImport() {
               await useChildStore.getState().hydrate();
               const active = useSettingsStore.getState().activeChildId;
               if (active) await useLogStore.getState().loadLogs(active);
+              // The import writes rows past the stores, whose own writes ask for a sync.
+              requestSync(0);
             }
           }}
         />

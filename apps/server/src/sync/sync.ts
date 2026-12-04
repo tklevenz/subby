@@ -122,7 +122,8 @@ export class SyncService {
 
     await this.blobs.deleteFiles(result.dropped);
     if (result.accepted.length) {
-      this.live.publish(auth.familyId, { type: 'seq', seq: result.seq });
+      // Not to the pushing device: its run pulls right after, and the message would start another one.
+      this.live.publish(auth.familyId, { type: 'seq', seq: result.seq }, auth.deviceId);
       this.pushes.changed(auth.familyId, auth.deviceId);
     }
     return { seq: result.seq, accepted: result.accepted, stale: result.stale, newer: result.newer };

@@ -38,7 +38,7 @@ beforeEach(async () => {
   clearDb(db as never);
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   photos.deletePhoto.mockClear();
-  useLogStore.setState({ activeChildId: null, logs: [], loadedSince: 0, revision: 0 });
+  useLogStore.setState({ activeChildId: null, logs: [], loadedSince: 0, revision: 0, writeRevision: 0 });
   await store().loadLogs(CHILD);
 });
 
@@ -58,6 +58,7 @@ describe('addLog', () => {
     const newest = await store().addLog({ type: 'diaper', condition: 'both' });
     expect(store().logs.map((l) => l.id)).toEqual([newest.id, later.id, earlier.id]);
     expect(store().revision).toBe(4); // loadLogs + three adds
+    expect(store().writeRevision).toBe(3); // the adds only: reloading is nothing to sync
   });
 
   it('needs an active child', async () => {
