@@ -261,8 +261,8 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
   - A small bridge (Node, Docker, next to Home Assistant) pairs by QR code + 6-digit code, holds the family key, decrypts locally and publishes sensors over MQTT discovery ("sleeping since", "last feed", "diapers today", "next nap"); optionally services to log ("log a diaper").
   - Reuses `packages/shared` (crypto, device log, records) and the sync flow of `apps/server/test/client.ts`. It shows up in the phone list and is removed like any phone. No native Python integration (that would mean re-implementing the crypto).
   - Payments: reading needs no unlock (a read-only device still pulls), so sensors are free on Subby Sync after the trial; joining needs a place within the family's limit like any device (the server can't tell a bridge from a phone in an open protocol), which Family's 10 devices leave room for. Free on self-hosted servers, where most Home Assistant users will be.
-  - Built 2026-12-04 on the branch `ha-integration` (`apps/bridge`, `docs/dev/bridge.md`): pairing, sensors, timers, buttons and actions, checked with a real Home Assistant. Open: a guide on the website, and a run with the real family.
-  - The Home Assistant app (add-on) was built 2026-12-04, in a repository of its own (`~/src/subby-home-assistant`, local so far), and checked with a real Supervisor: install, pairing page, update, backup, removal. Open: create the repository on GitHub, push the tag `bridge-0.1.0`, and make the `subby-bridge` package public.
+  - Built 2026-12-04 (`apps/bridge`, `docs/dev/bridge.md`): pairing, sensors, timers, buttons and actions, checked with a real Home Assistant. Open: a guide on the website, and a run with the real family.
+  - The Home Assistant app (add-on) was built 2026-12-04, in a repository of its own (`github.com/tklevenz/subby-home-assistant`), and checked with a real Supervisor: install, pairing page, update, backup, removal. Published 2026-12-04 as 0.1.1 (the tag `bridge-0.1.0` has no image). Open: install it from the published repository.
 
 ## Order
 
