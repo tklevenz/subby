@@ -24,6 +24,7 @@ description: Build and install Subby's native Android/iOS apps locally (no EAS) 
 ## iOS simulator
 - Xcode 27 ships no Simulator.app (DeviceHub replaced it); a booted simulator runs headless, and `xcrun simctl io <udid> screenshot` still works.
 - Build: `xcodebuild -workspace ios/Subby.xcworkspace -scheme Subby -configuration Debug -destination 'id=<udid>' -derivedDataPath ~/Library/Developer/Xcode/DerivedData/Subby-sim build`, then `xcrun simctl install <udid> …/Debug-iphonesimulator/Subby.app`, start Metro, and `xcrun simctl openurl <udid> "subby://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"`.
+- Start Metro for it without `CI=1` (it then ignores file changes): `npx expo start --dev-client --port 8082 < /dev/null`.
 - Drive it with AXe (`brew install cameroncooke/axe/axe`): `axe tap -x <pt> -y <pt> --udid <udid>`, `axe type "…"`, `axe describe-ui` (labels and frames, in points: the iPhone 18 Pro is 402×874, screenshots are 3×). Prefer coordinates: labels often match several elements, and the dev menu sheet on first launch catches the first taps.
 - Buttons and switches sometimes ignore `axe tap`: press slowly (`axe touch -x … -y … --down`, ~0.15 s, then `--up`). Long text gets cut off: type it in chunks of ~40 characters and compare with `axe describe-ui`.
 - Join codes between the simulator and an Android phone (no camera): on the simulator, "Send the code instead" → Copy, then `xcrun simctl pbpaste <udid>`; on Android, open the same share sheet and read the `subby:…` text from `adb shell uiautomator dump`. Type it into the other device's paste field (`adb shell input text`, or AXe in chunks).
@@ -46,6 +47,8 @@ Background tasks don't run headless in dev-client builds (the headless runtime c
 - `modules/subby-downloads` (Downloads via MediaStore) and `modules/subby-backup` (the backup agent) are autolinked from `modules/`: changing them needs a prebuild. Compile one alone with `./gradlew :subby-backup:compileReleaseKotlin`.
 - `plugins/withAutoBackup.js` sets `android:backupAgent`, `fullBackupOnly` and our rule files (`res/xml/subby_*_rules.xml`); expo-secure-store's are off (`configureAndroidBackup: false`). After a prebuild, the manifest should show those and no `secure_store_*` rules.
 - Testing Google's backup on a test phone (the Pixel 7, never the family's): `adb shell bmgr enabled`, `adb shell bmgr backupnow baby.subby.app` (the Backup screen's Google line then says today). A restore happens when the app is installed from Play on a phone with that Google account's backup.
+- Waiting for a real overnight backup: `dumpsys backup` lists the full backup queue with each app's time. That time isn't proof of a backup: a Play update sets it too, and so does `bmgr backupnow`, and the app is due 24 h later. Proof is the date on Subby's Backup screen (none: our agent hasn't run since the install). `settings get secure backup_enabled` can say 0 with backup on; ask `bmgr enabled`.
+- In Google's backup settings every app has a switch that deletes its backup: read the screen (`uiautomator dump`) again after each scroll, before any tap.
 
 ## Toolchain (Android)
 JDK 17, Android SDK 36, build-tools 36.0.0, NDK 27.1.12297006 (Gradle fetches the NDK). `JAVA_HOME` and `ANDROID_HOME` must be set.
