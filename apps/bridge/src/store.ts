@@ -114,7 +114,7 @@ export class Store {
     return [...this.rows.values()]
       .filter((r) => r.kind === 'child' && !r.deleted)
       .map((r) => ({ ...(r.body as ChildBody), ...local(r), photoUri: null }))
-      .sort((a, b) => (a.birthDate < b.birthDate ? -1 : 1));
+      .sort((a, b) => a.birthDate.localeCompare(b.birthDate));
   }
 
   deletedChildren(): string[] {

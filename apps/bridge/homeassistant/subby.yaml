@@ -17,7 +17,7 @@ script:
       child: &child
         name: Child
         description: Not needed with one child.
-        selector: { device: { filter: { integration: mqtt, manufacturer: Subby } } }
+        selector: { device: { filter: { integration: mqtt, manufacturer: Subby, model_id: child } } }
       start: &start
         name: Time
         description: Now, if left out.

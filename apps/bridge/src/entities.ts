@@ -1,4 +1,5 @@
 import {
+  HOUR_MS,
   MINUTE_MS,
   activeSleep,
   activeTimers,
@@ -47,6 +48,8 @@ const COUNT = { state_class: 'measurement' };
 const lastFinished = (logs: LogEntry[], match: (l: LogEntry) => boolean) => logs.find((l) => l.endedAt !== null && match(l));
 const isTummyTime = (l: LogEntry) => l.payload.type === 'activity' && l.payload.kind === 'tummy_time';
 /** The latest entry that measured this one (an entry may hold a weight but no height). */
+/** Not one long past, as on the app's home screen: a medicine that has stopped shouldn't hide the next one. */
+const nextDose = (logs: LogEntry[], now: number) => medicationsDue(logs).find((d) => now - d.dueAt < 12 * HOUR_MS);
 const lastGrowth = (logs: LogEntry[], field: 'weightG' | 'heightCm' | 'headCm') => {
   const entry = logs.find((l) => l.payload.type === 'growth' && l.payload[field] !== undefined);
   return { entry, value: entry?.payload.type === 'growth' ? entry.payload[field] : undefined };
@@ -159,10 +162,10 @@ export const ENTITIES = {
     icon: 'mdi:pill-multiple',
     config: TIMESTAMP,
     entry: (c) => {
-      const due = medicationsDue(c.logs)[0];
+      const due = nextDose(c.logs, c.now);
       return due && c.logs.find((l) => l.payload === due.last);
     },
-    state: (c) => time(medicationsDue(c.logs)[0]?.dueAt),
+    state: (c) => time(nextDose(c.logs, c.now)?.dueAt),
   },
   temperature: {
     platform: 'sensor',
@@ -264,7 +267,7 @@ const slug = (name: string) =>
 
 /** Tells Home Assistant about a child: one device with all its entities (MQTT device discovery). */
 export const childDiscovery = (child: Child) => ({
-  device: { identifiers: [`subby_${child.id}`], name: child.name, manufacturer: 'Subby', via_device: 'subby_bridge' },
+  device: { identifiers: [`subby_${child.id}`], name: child.name, manufacturer: 'Subby', model_id: 'child', via_device: 'subby_bridge' },
   origin: ORIGIN,
   availability_topic: STATUS_TOPIC,
   // Unreachable or read-only, the last known data still counts.

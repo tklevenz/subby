@@ -16,11 +16,13 @@ import {
   type LogPayload,
 } from '@subby/shared';
 import type { LogBody } from '@subby/shared/sync/bodies';
-import { HIDDEN_FIELDS, runningTimer, type EntityKey } from './entities';
+import { ENTITIES, HIDDEN_FIELDS, runningTimer, type EntityKey } from './entities';
 import type { Row, Store } from './store';
 
 /** How long Undo reaches back. */
 const UNDO_MS = HOUR_MS;
+/** Well within what the server takes (`MAX_RECORD_DATA`): it would refuse the whole upload, every time. */
+const MAX_LOG_CHARS = 50_000;
 
 /** What Home Assistant may do: the switches and buttons of `ENTITIES`, and the log action. Each change syncs like a phone's. */
 export class Commands {
@@ -30,6 +32,9 @@ export class Commands {
   run(childId: string, key: string, payload: string, now = Date.now()) {
     if (!this.store.children().some((c) => c.id === childId)) throw new Error('No such child');
     const logs = this.store.logs(childId);
+    // Anything else (an empty message, say) would count as "off" and end a timer.
+    const payloads: Record<string, string[]> = { switch: ['ON', 'OFF'], button: ['PRESS'] };
+    if (payloads[ENTITIES[key as EntityKey]?.platform]?.includes(payload) === false) throw new Error(`Unknown payload "${payload}"`);
     const on = payload === 'ON';
     switch (key as EntityKey) {
       case 'wet_diaper':
@@ -68,7 +73,7 @@ export class Commands {
     }
     const active = running.payload.timerSide === side;
     if (on && !active) this.edit(running, { payload: toggleSide(running.payload, side, now) });
-    if (!on && active) this.edit(running, { payload: pauseFeed(running.payload, now), endedAt: now });
+    if (!on && active) this.edit(running, { payload: pauseFeed(running.payload, now), endedAt: Math.max(now, running.startedAt) });
   }
 
   /** Deletes what this bridge logged last for the child, if that was within the last hour. Never a phone's entry. */
@@ -88,6 +93,7 @@ export class Commands {
    * left out, so a script can send all of its own.
    */
   log(json: string, now = Date.now()) {
+    if (json.length > MAX_LOG_CHARS) throw new Error('Too long');
     const { child, start, end, ...fields } = Object.fromEntries(
       Object.entries(JSON.parse(json) as Record<string, unknown>).filter(([, v]) => v !== null && v !== ''),
     );

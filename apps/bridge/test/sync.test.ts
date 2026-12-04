@@ -105,11 +105,23 @@ describe.skipIf(!server)('as a device of the family', () => {
     expect(sync.status).toBe('ok');
   });
 
-  it('stops when a phone removes it', async () => {
+  it('uploads what it logged while its clock was far ahead', async () => {
+    new Commands(store).run(emma, 'wet_diaper', 'PRESS');
+    const [row] = store.pending();
+    store.save([{ ...row, updatedAt: Date.now() + 3 * 24 * 3_600_000 }]);
+    await sync.now();
+    expect(store.pending()).toEqual([]);
+  });
+
+  it('hears at once when a phone removes it', async () => {
+    sync = new Sync(store);
+    sync.start();
+    await vi.waitFor(() => expect(sync.status).toBe('ok'));
+    await new Promise((r) => setTimeout(r, 500));
     await phone.refresh();
     await phone.removeDevice(store.family!.deviceId);
-    await expect(sync.now()).rejects.toThrow();
-    expect(sync.status).toBe('removed');
+    await vi.waitFor(() => expect(sync.status).toBe('removed'), 5000);
+    sync.stop();
     expect(store.children()).toHaveLength(1);
   });
 });

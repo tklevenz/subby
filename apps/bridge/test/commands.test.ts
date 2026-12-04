@@ -76,6 +76,13 @@ describe('switches and buttons', () => {
     expect(state('next_side').state).toBe('left');
   });
 
+  it('a feed never ends before it starts, when the phone that started it has a fast clock', () => {
+    const now = Date.now();
+    entry({ type: 'feed', method: 'breast', timerSide: 'left', timerStartedAt: now + 5000 } as LogPayload, now + 5000, null);
+    commands.run(emma, 'breastfeeding_left', 'OFF', now);
+    expect(logs()[0].endedAt).toBe(now + 5000);
+  });
+
   it("undoes only what it logged itself, newest first", () => {
     const id = entry({ type: 'sleep' }, Date.now() - 1000, null);
     commands.run(emma, 'wet_diaper', 'PRESS');
@@ -88,6 +95,7 @@ describe('switches and buttons', () => {
   it('refuses unknown children and commands', () => {
     expect(() => commands.run(uuidv7(), 'sleep', 'ON')).toThrow('No such child');
     expect(() => commands.run(emma, 'birthday', 'ON')).toThrow('Unknown command');
+    expect(() => commands.run(emma, 'sleep', '')).toThrow('Unknown payload');
   });
 });
 
@@ -123,6 +131,10 @@ describe('the log action', () => {
     expect(logs()).toHaveLength(1);
   });
 
+  it('refuses what the server would not take', () => {
+    expect(() => log({ type: 'note', text: 'x'.repeat(60_000) })).toThrow('Too long');
+  });
+
   it('needs to know which child when there are several', () => {
     const max = uuidv7();
     store.save([child(max, 'Max')]);
@@ -144,6 +156,14 @@ describe('what Home Assistant is told', () => {
     entry({ type: 'growth', heightCm: 60 }, 1000, null);
     entry({ type: 'growth', weightG: 5432 }, 2000, null);
     expect([state('height').state, state('weight').state]).toEqual([60, 5.432]);
+  });
+
+  it('names the next dose of what is still taken', () => {
+    const now = Date.now();
+    const dose = (name: string, hoursAgo: number) => entry({ type: 'medication', name, nextDoseIntervalMin: 360 } as LogPayload, now - hoursAgo * 3_600_000, null);
+    dose('Antibiotic', 240);
+    dose('Paracetamol', 1);
+    expect(state('next_medication')).toMatchObject({ state: new Date(now + 5 * 3_600_000).toISOString(), attributes: { name: 'Paracetamol' } });
   });
 
   it('never publishes a photo key', () => {

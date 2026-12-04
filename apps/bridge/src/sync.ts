@@ -15,7 +15,7 @@ import {
   withinEpoch,
   type DeviceLogState,
 } from '@subby/shared/crypto';
-import { LIVE_HEARTBEAT_MS, compareVersions, openRecord, pageContinues, pushChunks, sealRecord, serverWentBack, settlePush, type LiveMessage, type PullResponse } from '@subby/shared/sync';
+import { LIVE_HEARTBEAT_MS, MAX_CLOCK_AHEAD_MS, compareVersions, openRecord, pageContinues, pushChunks, sealRecord, serverWentBack, settlePush, type LiveMessage, type PullResponse } from '@subby/shared/sync';
 import { validBody } from '@subby/shared/sync/bodies';
 import { HttpError, Session } from './api';
 import type { Family, Row, Store } from './store';
@@ -170,6 +170,9 @@ export class Sync {
 
   /** Uploads what was logged here. False when the server takes nothing from this device (over the limit): it waits. */
   private async push(state: DeviceLogState): Promise<boolean> {
+    // Logged while this clock was far ahead: dated now, or the server refuses the upload.
+    const now = Date.now();
+    this.store.save(this.store.pending().filter((r) => r.updatedAt > now + MAX_CLOCK_AHEAD_MS).map((r) => ({ ...r, updatedAt: now })));
     const pending = this.store.pending();
     const key = fromBase64(this.family.keys[state.epoch]);
     const records = pending.map(({ id, kind, updatedAt, deviceId, deleted, body }) => sealRecord(key, state.epoch, { id, kind, updatedAt, deviceId, deleted }, body));
@@ -200,8 +203,7 @@ export class Sync {
         // Edited again meanwhile: still pending.
         return row && row.updatedAt === sent.get(id) ? [{ ...row, pending: false }] : [];
       });
-      this.store.save(done);
-      this.store.save(this.store.newer(opened.filter((o) => newer.includes(o.record)).map((o) => o.row)));
+      this.store.save([...done, ...this.store.newer(opened.filter((o) => newer.includes(o.record)).map((o) => o.row))]);
     }
     return true;
   }
@@ -251,18 +253,25 @@ export class Sync {
           ws.on('open', () => this.request()); // whatever happened while it was closed
           ws.on('message', (data) => {
             alive();
-            if ((JSON.parse(String(data)) as LiveMessage).type !== 'ping') this.request();
+            let type: LiveMessage['type'] | undefined;
+            try {
+              type = (JSON.parse(String(data)) as LiveMessage).type;
+            } catch {
+              // Not JSON (a proxy's): a change notice like any other.
+            }
+            if (type !== 'ping') this.request();
           });
           ws.on('error', () => {}); // 'close' follows
           ws.on('close', () => {
             clearTimeout(watchdog);
             resolve();
+            if (!this.stopped) this.request(); // the server closes it when this device is removed
           });
         });
       } catch {
         // Unreachable, or removed: `request` reports it.
       }
-      if (!this.stopped) await sleep(RETRY_MS, undefined, { ref: false });
+      if (!this.stopped) await sleep(this.status === 'removed' ? POLL_MS : RETRY_MS, undefined, { ref: false });
     }
   }
 }

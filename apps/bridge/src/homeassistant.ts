@@ -81,7 +81,8 @@ export class HomeAssistant {
   }
 
   async close() {
-    await this.client.publishAsync(STATUS_TOPIC, 'offline', { retain: true, qos: 1 });
-    await this.client.endAsync();
+    // Without a connection it would wait for one, and the broker has said so itself.
+    if (this.client.connected) await this.client.publishAsync(STATUS_TOPIC, 'offline', { retain: true, qos: 1 });
+    await this.client.endAsync(true);
   }
 }
