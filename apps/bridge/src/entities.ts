@@ -47,9 +47,9 @@ const COUNT = { state_class: 'measurement' };
 /** The last finished sleep, pumping or tummy time (`lastOfType` would give a running one). */
 const lastFinished = (logs: LogEntry[], match: (l: LogEntry) => boolean) => logs.find((l) => l.endedAt !== null && match(l));
 const isTummyTime = (l: LogEntry) => l.payload.type === 'activity' && l.payload.kind === 'tummy_time';
-/** The latest entry that measured this one (an entry may hold a weight but no height). */
 /** Not one long past, as on the app's home screen: a medicine that has stopped shouldn't hide the next one. */
 const nextDose = (logs: LogEntry[], now: number) => medicationsDue(logs).find((d) => now - d.dueAt < 12 * HOUR_MS);
+/** The latest entry that measured this one (an entry may hold a weight but no height). */
 const lastGrowth = (logs: LogEntry[], field: 'weightG' | 'heightCm' | 'headCm') => {
   const entry = logs.find((l) => l.payload.type === 'growth' && l.payload[field] !== undefined);
   return { entry, value: entry?.payload.type === 'growth' ? entry.payload[field] : undefined };
