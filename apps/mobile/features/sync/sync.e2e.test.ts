@@ -52,7 +52,7 @@ const { useLogStore } = await import('../../store/useLogStore');
 const { useSettingsStore } = await import('../../store/useSettingsStore');
 const engine = await import('./engine');
 const family = await import('./family');
-const { sessionFor, useSyncStore } = await import('./state');
+const { saveSync, sessionFor, useSyncStore } = await import('./state');
 
 // The app's JSON requests: `beforePush` runs once, just before the app's next push goes out.
 let beforePush: (() => Promise<void>) | null = null;
@@ -123,6 +123,12 @@ describe.skipIf(!server)('sync with the real server', () => {
     expect(family.claimCode(invite, claimant!)).toBe(theirCode);
     await family.approveClaim(claimant!);
     expect(await other.finishJoin(qr)).toBe(true);
+    // A run that sees the new phone before `approveClaim` has saved it doesn't call it a stranger.
+    await engine.syncSettled();
+    await saveSync({ knownDevices: [sync().deviceId] });
+    await engine.syncNow();
+    expect(useSyncStore.getState().newDevices).toEqual([]);
+    expect(sync().knownDevices).toContain(other.deviceId);
 
     const records = await otherPulled();
     expect(records.get(childId)?.body).toMatchObject({ name: 'Ada', birthDate: '2026-05-01', photoBlob: null });
@@ -259,6 +265,8 @@ describe.skipIf(!server)('sync with the real server', () => {
   });
 
   it('finishes what another phone left halfway: hands a new phone its keys, rotates after a removal', async () => {
+    await settle(); // a run still going would see the new phone first, and so would `epochNow`
+    const before = await epochNow();
     // The rescued phone adds a phone but stops before handing it the keys...
     const late = new TestClient(server!.url);
     const { qr, secret } = await rescued.invite();
@@ -267,10 +275,11 @@ describe.skipIf(!server)('sync with the real server', () => {
     await rescued.append({ type: 'add', deviceId: late.deviceId, keys: { sign: late.identity.sign.publicKey, box: late.identity.box.publicKey } });
     // ...and removes the first phone without starting a new family key.
     await rescued.append({ type: 'remove', deviceId: other.deviceId });
-    const before = await epochNow();
 
     await engine.syncNow();
     expect(await epochNow()).toBe(before + 1);
+    // Named once, though a run that heals something looks at the members twice.
+    expect(useSyncStore.getState().newDevices.filter((id) => id === late.deviceId)).toHaveLength(1);
     // The new phone got every key from this one, the new epoch's too, and reads what this phone writes now.
     expect(await late.finishJoin(qr)).toBe(true);
     expect(late.currentEpoch).toBe(before + 1);
@@ -279,7 +288,11 @@ describe.skipIf(!server)('sync with the real server', () => {
     expect((await pulledBy(late)()).get(fresh.id)?.record).toMatchObject({ deviceId: sync().deviceId });
     // The removed phone can't log in any more.
     await expect(other.login()).rejects.toMatchObject({ status: expect.any(Number) });
+    // A rename this phone hasn't pulled yet arrives with the removal's rotation, and stays.
+    await rescued.refresh();
+    await rescued.push([rescued.seal('device', rescued.deviceId, { name: 'Renamed phone' })]);
     await family.removeDevice(late.deviceId);
+    expect(sync().names?.[rescued.deviceId]).toBe('Renamed phone');
   });
 
   it('removes a phone with a new family key it never gets', async () => {

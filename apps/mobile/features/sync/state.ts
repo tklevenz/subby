@@ -76,11 +76,13 @@ export const syncSettings = () => useSettingsStore.getState().sync;
  * Merges `patch` into the sync settings. With `familyId` (the family the patch was worked out for), only while the
  * settings are still that family's: a write that arrives after sync was turned off and set up again (or joined)
  * would otherwise land on the new family's settings (an old `lastSeq` or `pulledEpochs`, A20).
+ * A patch built from the settings themselves (a name added to `names`) goes in as a function: it gets them as they are
+ * now, not as they were before an await, when another run or a pull may have changed them (A22).
  */
-export const saveSync = (patch: Partial<SyncSettings>, familyId?: string) => {
+export const saveSync = (patch: Partial<SyncSettings> | ((now: SyncSettings) => Partial<SyncSettings>), familyId?: string) => {
   const current = syncSettings();
   if (!current || (familyId !== undefined && current.familyId !== familyId)) return Promise.resolve();
-  return useSettingsStore.getState().set('sync', { ...current, ...patch });
+  return useSettingsStore.getState().set('sync', { ...current, ...(typeof patch === 'function' ? patch(current) : patch) });
 };
 
 /** The settings of a phone that just began syncing with a family (set up, joined, recovered). */

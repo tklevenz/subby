@@ -336,9 +336,13 @@ export async function refreshMembers(api: SyncSession, settings: SyncSettings) {
   }
   if (!state.members.has(settings.deviceId)) throw new SyncHttpError(401, 'Removed'); // i18n-ignore
   const ids = [...state.members.keys()];
-  const known = new Set(settings.knownDevices ?? [settings.deviceId]);
-  const added = ids.filter((id) => !known.has(id));
-  if (added.length || ids.length !== known.size) await saveSync({ knownDevices: ids }, settings.familyId);
+  // As known now, not when the run started: a run looks twice when it healed something, and would flag a phone twice.
+  const known = new Set((syncSettings() ?? settings).knownDevices ?? [settings.deviceId]);
+  const unknown = ids.filter((id) => !known.has(id));
+  // A phone this one added isn't news, even when a run sees it before `approveClaim` has saved it.
+  const own = new Set(entries.filter((e) => e.type === 'add' && e.signer === settings.deviceId).map((e) => e.deviceId));
+  const added = unknown.filter((id) => !own.has(id));
+  if (unknown.length || ids.length !== known.size) await saveSync({ knownDevices: ids }, settings.familyId);
   useSyncStore.setState((s) => ({
     members: ids.map((id) => ({ id, isMe: id === settings.deviceId })),
     hasRecovery: state.recovery !== null,
@@ -353,8 +357,9 @@ export async function refreshMembers(api: SyncSession, settings: SyncSettings) {
  */
 export async function refreshKeys(api: SyncSession, state?: DeviceLogState) {
   const log = state ?? (await refreshMembers(api, syncSettings()!)).state;
-  const keys = loadFamilyKeys();
   const res = await api.keys();
+  // Read after the await: a rotation saved meanwhile would be overwritten.
+  const keys = loadFamilyKeys();
   let changed = false;
   let identity: ReturnType<typeof deviceIdentity> | undefined;
   for (const k of res.keys) {
@@ -427,7 +432,8 @@ export async function rotateKeys(api: SyncSession, settings: SyncSettings, entri
     }
   }
   keys.set(epoch, key);
-  saveFamilyKeys(keys);
+  // Added to what's stored now: `keys` is from before the pulls.
+  saveFamilyKeys(loadFamilyKeys().set(epoch, key));
   return { epoch, key, again };
 }
 
@@ -610,7 +616,7 @@ async function resyncAfterRestore(api: SyncSession, familyId: string, floor: Res
   const name = settings.names?.[settings.deviceId];
   if (name && canWrite()) await pushDeviceName(name);
   quietNextRun();
-  await saveSync({ lastSeq: 0, restoreGen: gen, floors: [...(settings.floors ?? []), floor], resyncedAt: Date.now() }, familyId);
+  await saveSync((now) => ({ lastSeq: 0, restoreGen: gen, floors: [...(now.floors ?? []), floor], resyncedAt: Date.now() }), familyId);
 }
 let ownTag: string | null | undefined;
 /** This phone's `installTag` (Android), or null (iOS: `formerSelves` goes by the signing key there; Expo Go). */
@@ -651,11 +657,11 @@ export async function pushDeviceName(name: string, deviceId?: string) {
   const tag = id === settings.deviceId ? thisInstallTag() : null;
   const meta = { id, kind: 'device' as const, updatedAt: Date.now(), deviceId: settings.deviceId, deleted: false };
   await api.push([sealRecord(keys.get(epoch)!, epoch, meta, { name, ...(tag ? { tag } : {}) } satisfies DeviceBody)]);
-  await saveSync({
-    names: { ...settings.names, [id]: name },
-    nameVersions: { ...settings.nameVersions, [id]: { updatedAt: meta.updatedAt, deviceId: meta.deviceId } },
-    ...(tag ? { tags: { ...settings.tags, [id]: tag } } : {}),
-  }, settings.familyId);
+  await saveSync((now) => ({
+    names: { ...now.names, [id]: name },
+    nameVersions: { ...now.nameVersions, [id]: { updatedAt: meta.updatedAt, deviceId: meta.deviceId } },
+    ...(tag ? { tags: { ...now.tags, [id]: tag } } : {}),
+  }), settings.familyId);
 }
 
 async function reloadStores() {

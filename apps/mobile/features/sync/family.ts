@@ -80,7 +80,7 @@ export async function approveClaim(claimant: NonNullable<InviteResponse['claiman
     await api.appendLog(entry);
   }
   await api.grant(claimant.deviceId, sealEpochs(keys.box, loadFamilyKeys()));
-  await saveSync({ knownDevices: [...(settings.knownDevices ?? []), claimant.deviceId] }, settings.familyId);
+  await saveSync((now) => ({ knownDevices: [...new Set([...(now.knownDevices ?? []), claimant.deviceId])] }), settings.familyId);
   requestSync(0);
 }
 
@@ -117,10 +117,13 @@ export async function removeDevices(deviceIds: string[]) {
     .push(deviceIds.map((deviceId) => sealRecord(key, epoch, { id: deviceId, kind: 'device', updatedAt: Date.now(), deviceId: me.id, deleted: true }, null)))
     .catch((e) => console.warn("[sync] couldn't remove the removed phones' names", e));
 
-  const names = { ...settings.names };
-  for (const deviceId of deviceIds) delete names[deviceId];
-  await saveSync({ names, knownDevices: [...after.members.keys()] }, settings.familyId);
-  await refreshMembers(api, { ...settings, knownDevices: [...after.members.keys()] });
+  // From the names as they are now: the rotation pulled, perhaps a rename, which would be lost for good.
+  await saveSync((now) => {
+    const names = { ...now.names };
+    for (const deviceId of deviceIds) delete names[deviceId];
+    return { names, knownDevices: [...after.members.keys()] };
+  }, settings.familyId);
+  await refreshMembers(api, settings);
   requestSync(0);
 }
 
