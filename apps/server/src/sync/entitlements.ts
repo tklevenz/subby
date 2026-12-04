@@ -120,8 +120,8 @@ export class Entitlements {
     if (!this.hosted) return { ok: true };
     const { deviceLimit, devices, trialStartsOnJoin } = await this.family(familyId, Date.now(), tx);
     const limit = deviceLimit ?? Infinity;
-    // The family's first second device always may: it starts the sharing trial (and the 10 that come with it).
     const recoverable = limit || TRIAL_DEVICE_LIMIT;
+    // The family's first second device always may: it starts the sharing trial (and the 10 that come with it).
     if (trialStartsOnJoin || devices.length < limit || (recovery && devices.length <= recoverable)) return { ok: true };
     return { ok: false, deviceLimit: limit };
   }
