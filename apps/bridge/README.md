@@ -11,6 +11,8 @@ Subby's server can't read your data, so Home Assistant can't ask it. Instead thi
 
 ## Setup
 
+**With Home Assistant OS**, install it as an app from [subby-home-assistant](https://github.com/tklevenz/subby-home-assistant) instead: no files, no command line. The rest of this section is for Docker.
+
 You need Docker, and Home Assistant with the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) (and a broker, such as the Mosquitto add-on).
 
 1. In `apps/bridge`, create a file `.env`:

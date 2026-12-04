@@ -1128,4 +1128,7 @@ export const fr: Translation = {
   'ha.diapersToday': 'Couches aujourd’hui',
   'ha.tummyTimeToday': 'Temps sur le ventre aujourd’hui',
   'ha.sync': 'Synchronisation',
+  'ha.pairHowTo': 'Dans Subby, ouvrez Réglages → Synchronisation → Ajouter un appareil, touchez « {send} » et collez ici le message entier.',
+  'ha.paired': 'Connecté. Chaque enfant est un appareil dans Home Assistant, dans l’intégration MQTT.',
+  'ha.removed': 'Home Assistant a été retiré de votre famille. Pour le reconnecter, désinstallez cette application, puis réinstallez-la.',
 };

@@ -1128,4 +1128,7 @@ export const nl: Translation = {
   'ha.diapersToday': 'Luiers vandaag',
   'ha.tummyTimeToday': 'Buikligging vandaag',
   'ha.sync': 'Synchronisatie',
+  'ha.pairHowTo': 'Open in Subby Instellingen → Synchronisatie → Apparaat toevoegen, tik op ‘{send}’ en plak het hele bericht hier.',
+  'ha.paired': 'Verbonden. Elk kind is een apparaat in Home Assistant, in de MQTT-integratie.',
+  'ha.removed': 'Home Assistant is uit je gezin verwijderd. Om het opnieuw te verbinden, verwijder je deze app en installeer je hem opnieuw.',
 };

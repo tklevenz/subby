@@ -1,22 +1,19 @@
-import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pickLocale, registerCatalog, setLocale, type Locale } from '@subby/shared/i18n';
 import { TRANSLATIONS } from '@subby/shared/i18n/catalogs';
+import { DATA_DIR, dropRoot, isApp, readConfig } from './config';
 import { HomeAssistant } from './homeassistant';
 import { pair } from './pair';
 import { Store } from './store';
 import { Sync } from './sync';
-
-const env = process.env;
+import { PairingPage } from './web';
 
 /** The database holds the family's keys and data: readable by this user only. */
 function openStore() {
-  process.umask(0o077);
-  const dir = env.DATA_DIR ?? '/data';
-  mkdirSync(dir, { recursive: true });
-  return new Store(join(dir, 'bridge.db'));
+  dropRoot();
+  return new Store(join(DATA_DIR, 'bridge.db'));
 }
 
 async function runPair() {
@@ -31,31 +28,45 @@ async function runPair() {
 }
 
 async function runBridge() {
-  if (!env.MQTT_URL) throw new Error('MQTT_URL is missing (for example mqtt://homeassistant.local:1883)');
+  const { mqtt, language } = await readConfig();
   for (const [locale, catalog] of Object.entries(TRANSLATIONS)) registerCatalog(locale as Locale, catalog);
-  setLocale(pickLocale([env.SUBBY_LANGUAGE ?? 'en']));
+  setLocale(pickLocale([language]));
 
   const store = openStore();
-  if (!store.family) console.log('Not paired yet. Run the `pair` command (see the README).');
+  let sync: Sync | null = null;
+  if (isApp) new PairingPage(store, () => sync?.status ?? 'ok').listen();
+  if (!store.family) console.log(isApp ? 'Not paired yet. Open the web UI.' : 'Not paired yet. Run the `pair` command (see the README).');
   while (!store.family) {
     await sleep(2000);
     store.load();
   }
 
   let ha: HomeAssistant | null = null;
-  const publish = () => ha?.publish(sync.status);
-  const sync = new Sync(store, publish);
-  ha = await HomeAssistant.connect({ url: env.MQTT_URL, username: env.MQTT_USERNAME, password: env.MQTT_PASSWORD, discoveryPrefix: env.DISCOVERY_PREFIX ?? 'homeassistant' }, store, () => {
+  const publish = () => ha?.publish(running.status);
+  const running = (sync = new Sync(store, publish));
+  const onChange = () => {
     publish();
-    sync.request();
-  });
-  sync.start();
+    running.request();
+  };
+  while (!ha) {
+    ha = await HomeAssistant.connect(mqtt, store, onChange).catch(async (e: Error) => {
+      // Docker restarts the container. Home Assistant doesn't, and after a reboot its broker may still be starting.
+      if (!isApp) throw e;
+      console.error(e.message);
+      await sleep(10_000);
+      return null;
+    });
+  }
+  running.start();
   setInterval(publish, 60_000);
   console.log('Running.');
 
   const stop = () => {
-    sync.stop();
-    void ha.close().finally(() => process.exit(0));
+    running.stop();
+    void ha!.close().finally(() => {
+      store.close();
+      process.exit(0);
+    });
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

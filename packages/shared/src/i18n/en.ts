@@ -1191,4 +1191,7 @@ export const en = {
   'ha.diapersToday': 'Diapers today',
   'ha.tummyTimeToday': 'Tummy time today',
   'ha.sync': 'Sync',
+  'ha.pairHowTo': 'In Subby, open Settings → Sync → Add a device, tap “{send}”, and paste the whole message here.',
+  'ha.paired': 'Connected. Each child is a device in Home Assistant, in the MQTT integration.',
+  'ha.removed': 'Home Assistant was removed from your family. To connect it again, uninstall this app and install it again.',
 } as const;

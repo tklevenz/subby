@@ -10,3 +10,8 @@ A Node process that is a device of the family (LAUNCH.md X3): it pairs like a ph
 - Device classes: Home Assistant logs a warning for a wrong pair of device class, unit and state class. After changing `ENTITIES`, check with a real one (`ghcr.io/home-assistant/home-assistant` and `eclipse-mosquitto` in Docker).
 - `test/sync.test.ts` runs against the real server (needs the dev Postgres; skipped without).
 - Wire-format bodies (`ChildBody`, `LogBody`, `validBody`) are in `packages/shared/src/sync/bodies.ts`, shared with the app and kept off the sync index, which the server imports.
+- **Home Assistant app (add-on):** the same image. `github.com/tklevenz/subby-home-assistant` (checkout `~/src/subby-home-assistant`) holds only what the app store reads, in a repository of its own: Home Assistant derives the app's id from the repository's URL (never move it), and a version there must not appear before its image. Release: push a tag `bridge-X.Y.Z` (`.github/workflows/bridge.yml` publishes the image), then raise `version` there.
+  - `config.ts`: `SUPERVISOR_SOCKET` means it runs as an app. The options and the Supervisor's socket are for root only, so it starts as root, reads them, and goes on as `node` (`dropRoot`). `options.json`'s fields are the app's `schema`.
+  - `web.ts`: the pairing page, behind Home Assistant's ingress (nobody else gets an answer).
+  - The family's keys stay out of Home Assistant's backups (`backup_exclude`).
+  - Test with a real Supervisor: `ghcr.io/home-assistant/devcontainer:6-apps` (`--privileged`, its own command, then `supervisor_run` in it), the repository mounted under `/mnt/supervisor/apps/local/`, and the image in a registry inside (`localhost:5000`). Home Assistant answers on port 80 there.

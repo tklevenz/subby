@@ -1128,4 +1128,7 @@ export const ptBR: Translation = {
   'ha.diapersToday': 'Fraldas hoje',
   'ha.tummyTimeToday': 'Tempo de bruços hoje',
   'ha.sync': 'Sincronização',
+  'ha.pairHowTo': 'No Subby, abra Ajustes → Sincronização → Adicionar um dispositivo, toque em “{send}” e cole a mensagem inteira aqui.',
+  'ha.paired': 'Conectado. Cada criança é um dispositivo no Home Assistant, na integração MQTT.',
+  'ha.removed': 'O Home Assistant foi removido da sua família. Para conectá-lo de novo, desinstale este app e instale-o novamente.',
 };

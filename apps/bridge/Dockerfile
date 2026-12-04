@@ -1,7 +1,8 @@
-# The Home Assistant bridge. Build from the repository root (it bundles the shared workspace package):
+# The Home Assistant bridge, for Docker and as a Home Assistant app. Build from the repository root (it bundles the shared workspace package):
 #   docker build -f apps/bridge/Dockerfile -t subby-bridge .
 
-FROM node:24-bookworm-slim AS build
+# The bundle is plain JavaScript: built once, on the machine's own platform.
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
 WORKDIR /repo
 RUN corepack enable
 # Every workspace manifest, so the frozen lockfile matches; only the bridge and what it needs are installed.
@@ -15,12 +16,19 @@ COPY packages/shared packages/shared
 COPY apps/bridge apps/bridge
 RUN pnpm --filter @subby/bridge build
 
-FROM node:24-alpine
+# Home Assistant's names for the platforms (its Supervisor reads the labels).
+FROM node:24-alpine AS base-amd64
+LABEL io.hass.arch=amd64
+FROM node:24-alpine AS base-arm64
+LABEL io.hass.arch=aarch64
+
+FROM base-${TARGETARCH}
+ARG VERSION=dev
+LABEL io.hass.type=app io.hass.version=$VERSION
 ENV NODE_ENV=production DATA_DIR=/data
 WORKDIR /app
 COPY --from=build /repo/apps/bridge/dist/main.cjs ./
-RUN mkdir /data && chown node:node /data
-USER node
+# Starts as root and goes on as `node` (dropRoot in src/config.ts).
 # The family's keys and data.
 VOLUME /data
 # Quiet on every start: node:sqlite is experimental, and the mqtt package uses url.parse().
