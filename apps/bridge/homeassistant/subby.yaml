@@ -1,0 +1,240 @@
+# Actions to log with Subby from Home Assistant: a package of scripts (README.md, "Actions").
+# Each sends one message to the bridge, which checks it and syncs the entry to the phones.
+
+script:
+  subby_log_diaper:
+    alias: "Subby: log diaper"
+    icon: mdi:paper-roll-outline
+    mode: queued
+    fields:
+      condition:
+        name: Type
+        required: true
+        selector: { select: { options: [wet, dirty, both, dry] } }
+      color:
+        name: Color
+        selector: { select: { options: [black, brown, gray, green, orange, red, white, yellow] } }
+      child: &child
+        name: Child
+        description: Not needed with one child.
+        selector: { device: { filter: { integration: mqtt, manufacturer: Subby } } }
+      start: &start
+        name: Time
+        description: Now, if left out.
+        selector: { datetime: }
+      notes: &notes
+        name: Notes
+        selector: { text: { multiline: true } }
+    sequence:
+      - &common
+        variables:
+          common: >-
+            {{ dict(
+              child=(device_attr(child, 'identifiers') | list | first | last) if child | default('') else '',
+              start=(as_timestamp(start) * 1000) | int if start | default('') else '',
+              end=(as_timestamp(end) * 1000) | int if end | default('') else '',
+              notes=notes | default('')) }}
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: "{{ dict(common, type='diaper', condition=condition, color=color | default('')) | to_json }}"
+
+  subby_log_bottle:
+    alias: "Subby: log bottle"
+    icon: mdi:baby-bottle-outline
+    mode: queued
+    fields:
+      amount_ml:
+        name: Amount
+        selector: { number: { min: 0, max: 500, step: 5, unit_of_measurement: mL } }
+      milk_type:
+        name: Milk
+        selector: { select: { options: [breast_milk, formula, fortified] } }
+      child: *child
+      start: *start
+      notes: *notes
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: >-
+            {{ dict(common, type='feed', method='bottle', amount_ml=amount_ml | default(''), milk_type=milk_type | default('')) | to_json }}
+
+  subby_log_solids:
+    alias: "Subby: log solids"
+    icon: mdi:food-apple-outline
+    mode: queued
+    fields:
+      foods:
+        name: Foods
+        required: true
+        selector: { text: { multiple: true } }
+      reaction:
+        name: Reaction
+        selector: { text: }
+      child: *child
+      start: *start
+      notes: *notes
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: "{{ dict(common, type='feed', method='solids', foods=foods, reaction=reaction | default('')) | to_json }}"
+
+  subby_log_sleep:
+    alias: "Subby: log sleep"
+    icon: mdi:sleep
+    mode: queued
+    fields:
+      start:
+        name: Start
+        required: true
+        selector: { datetime: }
+      end: &end
+        name: End
+        description: Now, if left out.
+        selector: { datetime: }
+      child: *child
+      notes: *notes
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: "{{ dict(common, type='sleep') | to_json }}"
+
+  subby_log_tummy_time:
+    alias: "Subby: log tummy time"
+    icon: mdi:baby
+    mode: queued
+    fields:
+      start:
+        name: Start
+        required: true
+        selector: { datetime: }
+      end: *end
+      child: *child
+      notes: *notes
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: "{{ dict(common, type='activity', kind='tummy_time') | to_json }}"
+
+  subby_log_pumping:
+    alias: "Subby: log pumping"
+    icon: mdi:mother-nurse
+    mode: queued
+    fields:
+      amount_ml:
+        name: Amount
+        required: true
+        selector: { number: { min: 0, max: 500, step: 5, unit_of_measurement: mL } }
+      child: *child
+      start: *start
+      end:
+        name: End
+        selector: { datetime: }
+      notes: *notes
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: "{{ dict(common, type='pumping', amount_ml=amount_ml) | to_json }}"
+
+  subby_log_medication:
+    alias: "Subby: log medication"
+    icon: mdi:pill
+    mode: queued
+    fields:
+      name:
+        name: Medication
+        required: true
+        selector: { text: }
+      dose:
+        name: Dose
+        selector: { number: { min: 0, max: 1000, step: any, mode: box } }
+      unit:
+        name: Unit
+        selector: { select: { options: [mg, ml, tablets, drops] } }
+      next_dose:
+        name: Next dose after
+        selector: { duration: }
+      child: *child
+      start: *start
+      notes: *notes
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: >-
+            {{ dict(common, type='medication', name=name, dose=dose | default(''), unit=unit | default(''),
+              next_dose_interval_min=(timedelta(**next_dose).total_seconds() / 60) | int if next_dose | default('') else '') | to_json }}
+
+  subby_log_temperature:
+    alias: "Subby: log temperature"
+    icon: mdi:thermometer
+    mode: queued
+    fields:
+      celsius:
+        name: Temperature
+        required: true
+        selector: { number: { min: 30, max: 44, step: 0.1, unit_of_measurement: °C, mode: box } }
+      child: *child
+      start: *start
+      notes: *notes
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: "{{ dict(common, type='temperature', celsius=celsius) | to_json }}"
+
+  subby_log_growth:
+    alias: "Subby: log growth"
+    icon: mdi:scale-bathroom
+    mode: queued
+    fields:
+      weight_kg:
+        name: Weight
+        selector: { number: { min: 0.1, max: 50, step: any, unit_of_measurement: kg, mode: box } }
+      height_cm:
+        name: Height / length
+        selector: { number: { min: 10, max: 150, step: 0.1, unit_of_measurement: cm, mode: box } }
+      head_cm:
+        name: Head circumference
+        selector: { number: { min: 10, max: 80, step: 0.1, unit_of_measurement: cm, mode: box } }
+      child: *child
+      start: *start
+      notes: *notes
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: >-
+            {{ dict(common, type='growth', weight_g=(weight_kg * 1000) | round | int if weight_kg | default('') else '',
+              height_cm=height_cm | default(''), head_cm=head_cm | default('')) | to_json }}
+
+  subby_log_note:
+    alias: "Subby: log note"
+    icon: mdi:note-outline
+    mode: queued
+    fields:
+      text:
+        name: Note
+        required: true
+        selector: { text: { multiline: true } }
+      child: *child
+      start: *start
+    sequence:
+      - *common
+      - action: mqtt.publish
+        data:
+          topic: subby/log
+          payload: "{{ dict(common, type='note', text=text) | to_json }}"

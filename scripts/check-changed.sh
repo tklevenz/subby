@@ -22,10 +22,11 @@ filters=()
 if grep -qE '^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json)$' <<<"$changed"; then
   : # root config changed: check everything (no filter)
 else
-  # Shared is consumed as TS source, so a change there is checked in the app and the server too.
+  # Shared is consumed as TS source, so a change there is checked in everything that uses it too.
   grep -q '^packages/shared/' <<<"$changed" && filters+=(--filter='...@subby/shared')
   grep -q '^apps/mobile/' <<<"$changed" && filters+=(--filter=@subby/mobile)
   grep -q '^apps/server/' <<<"$changed" && filters+=(--filter=@subby/server)
+  grep -q '^apps/bridge/' <<<"$changed" && filters+=(--filter=@subby/bridge)
   if [ ${#filters[@]} -eq 0 ]; then
     echo "check: no package changed"
     exit 0

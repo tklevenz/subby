@@ -1,5 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { notePhoto, type Child, type LogEntry } from '@subby/shared';
+import type { DeviceBody } from '@subby/shared/sync/bodies';
 import { UnsealedRecordError, clientApplies, compareVersions, newestOnly, openRecord, type SyncRecord } from '@subby/shared/sync';
 import { db, schema } from '../../db/client';
 import { deletedLog, deletedLogs } from '../../db/tombstone';
@@ -8,9 +9,7 @@ import type { PulledLog } from '../reminders/family';
 import { bodyToChild, bodyToLog, childTombstone, validBody, type ChildBody, type LogBody } from './records';
 import { saveSync, syncSettings } from './state';
 
-/** A phone's display name, as its encrypted `device` record (id = that phone's device id). */
-/** `tag`: the phone's `installTag`, on its own record only (Android; older apps leave it out). */
-export type DeviceBody = { name: string; tag?: string };
+export type { DeviceBody };
 
 /** Entries other phones wrote, applied during this run (for `notifyFamily`). */
 let pulledLogs: PulledLog[] = [];

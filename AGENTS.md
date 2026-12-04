@@ -1,6 +1,6 @@
 # Subby
 
-Subby (store title "Subby: Private Baby Tracker", repo `github.com/tklevenz/subby`, local checkout `~/src/kindred-log`) is a local-first, offline-capable baby tracker (feeds, diapers, sleep, and more) with optional end-to-end encrypted sync. `pnpm` monorepo: `@subby/shared` (`packages/shared`, consumed as TS source), `@subby/mobile` (`apps/mobile`, Expo), `@subby/server` (`apps/server`, the sync relay); root package `subby`. Domain `subby.baby`; the hosted sync runs at `sync.subby.baby`.
+Subby (store title "Subby: Private Baby Tracker", repo `github.com/tklevenz/subby`, local checkout `~/src/kindred-log`) is a local-first, offline-capable baby tracker (feeds, diapers, sleep, and more) with optional end-to-end encrypted sync. `pnpm` monorepo: `@subby/shared` (`packages/shared`, consumed as TS source), `@subby/mobile` (`apps/mobile`, Expo), `@subby/server` (`apps/server`, the sync relay), `@subby/bridge` (`apps/bridge`, Home Assistant); root package `subby`. Domain `subby.baby`; the hosted sync runs at `sync.subby.baby`.
 
 Roadmap: `PROJECT.md` §5. **Next:** the launch plan in `LAUNCH.md` (no public beta; we dogfood on the production server).
 
@@ -14,6 +14,7 @@ This file is for any coding agent (`CLAUDE.md` only points here). Before changin
 | `mobile-ui.md` | `apps/mobile/{app,components,theme,assets}/` |
 | `sync.md` | `packages/shared/src/{crypto,sync}/`, `apps/mobile/{features,app}/sync/`, `components/{SyncAccess,ServerChoice,QrCode}.tsx`, `apps/server/src/{families,keys,sync,auth,invites}/`, `apps/server/test/client.ts` |
 | `server.md` | `apps/server/` |
+| `bridge.md` | `apps/bridge/` |
 
 Procedures are skills in `.agents/skills/<name>/SKILL.md`: `native-build`, `server-ops`, `release` (store builds and uploads), `handover` (ending and picking up a session, in the gitignored `HANDOVER.local.md`). If your agent doesn't load skills, read the file when the task matches its description.
 

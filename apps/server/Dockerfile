@@ -9,6 +9,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/mobile/package.json apps/mobile/
+COPY apps/bridge/package.json apps/bridge/
 COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile --filter "@subby/server..."
 COPY packages/shared packages/shared

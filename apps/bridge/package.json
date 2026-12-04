@@ -1,0 +1,30 @@
+{
+  "name": "@subby/bridge",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "TZ=Europe/Berlin vitest run",
+    "clean": "rm -rf node_modules dist"
+  },
+  "dependencies": {
+    "@subby/shared": "workspace:*",
+    "mqtt": "^5.17.0",
+    "uuidv7": "^1.2.1",
+    "ws": "^8.22.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.0.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^5.1.0"
+  }
+}

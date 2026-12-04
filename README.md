@@ -13,6 +13,7 @@ Website: [subby.baby](https://subby.baby)
 | `apps/mobile` | The app (Expo / React Native, iOS and Android) | MIT |
 | `packages/shared` | Schemas, domain logic, the end-to-end encryption and the sync protocol, shared by app and server | MIT |
 | `apps/server` | Subby Sync, the zero-knowledge sync server (NestJS, PostgreSQL) | AGPL-3.0 |
+| `apps/bridge` | Subby in Home Assistant: sensors, timers and actions over MQTT ([setup](apps/bridge/README.md)) | MIT |
 
 ## Self-hosting Subby Sync
 

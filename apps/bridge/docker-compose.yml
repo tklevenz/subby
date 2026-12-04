@@ -1,0 +1,22 @@
+# The Subby bridge for Home Assistant. See README.md.
+services:
+  subby-bridge:
+    build:
+      context: ../..
+      dockerfile: apps/bridge/Dockerfile
+    image: subby-bridge
+    restart: unless-stopped
+    environment:
+      # Home Assistant's MQTT broker, and a user on it.
+      MQTT_URL: ${MQTT_URL:?Set MQTT_URL in .env, for example mqtt://homeassistant.local:1883}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      # Where "today" starts and ends, and when naps are due.
+      TZ: ${TZ:?Set TZ in .env, for example Europe/Amsterdam}
+      # Entity names: en, de, es, fr, it, nl or pt-BR.
+      SUBBY_LANGUAGE: ${SUBBY_LANGUAGE:-en}
+    volumes:
+      - data:/data
+
+volumes:
+  data:
