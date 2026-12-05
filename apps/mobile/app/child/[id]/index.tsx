@@ -269,6 +269,7 @@ function Growth({ child, logs, isActive }: { child: Child; logs: LogEntry[]; isA
           <Text className="text-ink-faint text-sm mt-3">{t('profile.noMeasurements')}</Text>
         )}
       </View>
+      {pct !== null ? <Hint className="ml-1 leading-5">{t('growth.disclaimer')}</Hint> : null}
       {!sex ? (
         <Pressable onPress={() => router.push(`/child/${child.id}/edit`)} accessibilityRole="button">
           <Hint className="ml-1">{t('profile.setSex')}</Hint>
