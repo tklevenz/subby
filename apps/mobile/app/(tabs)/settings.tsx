@@ -243,6 +243,7 @@ export default function SettingsScreen() {
             ? t('settings.version', { text: t(syncing ? 'settings.e2ee' : 'settings.local'), version: Constants.expoConfig.version })
             : t(syncing ? 'settings.e2ee' : 'settings.local')}
         </Text>
+        <Text className="text-ink-ghost text-xs mt-1">{t('settings.notMedical')}</Text>
         {/* Required by the Font Awesome Free license (CC BY 4.0). */}
         <Text className="text-ink-ghost text-xs mt-1">{t('settings.icons')}</Text>
       </View>

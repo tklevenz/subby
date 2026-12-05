@@ -237,7 +237,7 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
   3. Trader declaration (EU Digital Services Act) on both stores, as a trader: App Store Connect (name document: passport or Personalausweis; address: KvK extract or a bank statement) and Play Console (due Feb 2027). Same name, address, phone and email everywhere (a separate number and `support@subby.baby`, O6); they're shown on the EU store pages.
   4. Website (O5): provider details under art. 3:15d BW: name, address, email, KvK number, BTW number.
   5. Apple's Paid Apps Agreement and the Play payments profile: tax and bank details matching the registration.
-- [ ] **L4 Medical disclaimer.** Not medical advice (growth percentiles, nap prediction, medication reminders). The nap schedule has one (`schedule.disclaimer`); none found for growth and medication (2026-12-04).
+- [x] **L4 Medical disclaimer.** Not medical advice (growth percentiles, nap prediction, medication reminders). The nap schedule has one (`schedule.disclaimer`). Done 2026-12-05: the Growth screen (`growth.disclaimer`: percentiles compare, they don't diagnose), the medication editor (`editor.medicationNote`: Subby doesn't check doses; follow the doctor, pharmacist and leaflet), the medication reminder's description (`reminders.medicationNote`: may come late or not at all) and the Settings footer (`settings.notMedical`). All in `review.ts`: German and Dutch for the user to check. The store listings (R2, R3) and the terms (L2) should say it too.
 
 ## Store release
 

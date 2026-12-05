@@ -126,6 +126,8 @@ export default function GrowthScreen() {
         </>
       ) : null}
 
+      <Text className="text-ink-ghost text-xs mt-6 leading-5">{t('growth.disclaimer')}</Text>
+
       <BottomSheet
         visible={adding}
         onClose={() => setAdding(false)}

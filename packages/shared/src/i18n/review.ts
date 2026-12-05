@@ -28,6 +28,8 @@ export const REVIEW_KEYS: readonly string[] = [
   'family.medDoseAt',
   'family.medAt',
   'settings.familyMeds',
+  'editor.medicationNote',
+  'reminders.medicationNote',
   // Deleting and leaving: what's gone and what stays.
   'childEdit.',
   'entry.deleteTitle',
@@ -52,4 +54,6 @@ export const REVIEW_KEYS: readonly string[] = [
   // Not medical advice.
   'schedule.disclaimer',
   'growth.setSex',
+  'growth.disclaimer',
+  'settings.notMedical',
 ];

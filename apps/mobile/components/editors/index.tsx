@@ -19,7 +19,7 @@ import { useLogQuery } from '../../store/queries';
 import { useLogStore } from '../../store/useLogStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { activityLabel, feedMethods, milkTypes } from '../logTypes';
-import { Chip, FieldLabel, Segmented, TextField, Toggle } from '../ui';
+import { Chip, FieldLabel, Hint, Segmented, TextField, Toggle } from '../ui';
 import FoodPicker from './FoodPicker';
 import { DiaperColors } from './DiaperColors';
 import { NumberField, PhotoField, UnitNumberField } from './fields';
@@ -238,6 +238,7 @@ function MedicationEditor({ payload: p, onChange }: EditorProps<'medication'>) {
         value={String(p.nextDoseIntervalMin ?? 0) as (typeof INTERVAL_VALUES)[number]}
         onChange={(v) => onChange({ nextDoseIntervalMin: Number(v) || undefined })}
       />
+      <Hint className="leading-5">{t('editor.medicationNote')}</Hint>
     </View>
   );
 }

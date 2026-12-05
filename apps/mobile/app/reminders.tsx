@@ -120,7 +120,7 @@ export default function RemindersScreen() {
 
         <Section
           title={t('reminders.medication')}
-          description={t('reminders.medicationText')}
+          description={`${t('reminders.medicationText')} ${t('reminders.medicationNote')}`}
           enabled={reminders.medication.enabled}
           onToggle={(on) => update({ medication: { enabled: on } }, on)}
         />
