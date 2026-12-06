@@ -43,6 +43,7 @@ import { cancelInactivityWarning, planInactivityWarning } from './inactivity';
 import { removeDevices } from './family';
 import { applyOpened, applyPage, openAll, quietNextRun, takePulledLogs, type DeviceBody } from './apply';
 import { closeLive } from './live';
+import { backgroundTime } from '../../modules/subby-background-time';
 import { INITIAL_STATUS, cancelSession, dropSession, newSyncSettings, saveSync, sessionFor, syncSettings, useSyncStore } from './state';
 
 /** Rows per push request (a batch of large notes is split further by `pushChunks`). */
@@ -201,16 +202,33 @@ export function requestSync(delayMs = 1500) {
   }, delayMs);
 }
 
+/** How long the system is asked to keep this phone online after it leaves the screen (iOS gives ~30 s anyway). */
+const HOLD_SECONDS = 30;
+/** Calls of `syncBeforeSuspend` still going: the hold ends with the last. */
+let holds = 0;
+
 /**
- * The app is leaving the foreground: a requested run starts now instead of after its delay. Android stops JS timers
- * while the app is paused, so an entry logged right before the screen locked (or a retry) would wait for the next
- * foreground or background run. Promises and native calls keep going, so the run itself finishes.
+ * The app is leaving the foreground. Changes not sent yet go now, with background time held until the run is done:
+ * Android 15+ cuts a backgrounded app off the network 5 s after it leaves the screen (seen on the Pixels; a run
+ * started as the screen locked never reached the server, A16), and iOS suspends it within seconds. A requested run
+ * starts at once instead of after its delay: Android stops JS timers while the app is paused, which also holds back
+ * the retry after a failure, so a failed run (cut off before the hold began) is tried once more right away.
  */
-export function flushSync() {
-  if (!timer) return;
-  clearTimeout(timer);
+export async function syncBeforeSuspend() {
+  if (!syncSettings() || stopping) return;
+  const requested = !!timer;
+  if (timer) clearTimeout(timer);
   timer = null;
-  syncNow().catch(() => {});
+  // Nothing to send: the pull can wait for a push, the next foreground or a background run.
+  if (!requested && !running && !(canWrite() && (await pendingCount()) > 0)) return;
+  if (holds++ === 0) backgroundTime?.begin(HOLD_SECONDS);
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (await (running ?? syncNow()).then(() => true, () => false)) break;
+    }
+  } finally {
+    if (--holds === 0) backgroundTime?.end();
+  }
 }
 
 /** One run. Returns whether another should follow right away (it restarted after a restore). */

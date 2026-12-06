@@ -17,7 +17,7 @@ vi.mock('react-native', () => ({
 }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('expo-router', () => ({ router }));
-const engine = vi.hoisted(() => ({ requestSync: vi.fn(), flushSync: vi.fn(), pendingCount: vi.fn(async () => 3) }));
+const engine = vi.hoisted(() => ({ requestSync: vi.fn(), syncBeforeSuspend: vi.fn(async () => {}), pendingCount: vi.fn(async () => 3) }));
 vi.mock('./engine', () => engine);
 const live = vi.hoisted(() => ({ openLive: vi.fn(async (_onChange: () => void) => {}), closeLive: vi.fn() }));
 vi.mock('./live', () => live);
@@ -105,7 +105,7 @@ describe('useSyncEngine', () => {
     renderHook(() => useSyncEngine(true));
     engine.requestSync.mockClear();
     appGoes('background');
-    expect(engine.flushSync).toHaveBeenCalled();
+    expect(engine.syncBeforeSuspend).toHaveBeenCalled();
     expect(live.closeLive).toHaveBeenCalled();
     appGoes('active');
     expect(engine.requestSync).toHaveBeenCalledWith(0);

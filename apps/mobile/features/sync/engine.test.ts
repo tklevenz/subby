@@ -31,7 +31,9 @@ vi.mock('./records', () => ({}));
 vi.mock('./photos', () => ({}));
 vi.mock('./family', () => ({}));
 vi.mock('./live', () => ({ closeLive: vi.fn() }));
-vi.mock('./access', () => ({ forgetAccess: vi.fn(), useAccessStore: { getState: () => ({}) } }));
+vi.mock('./access', () => ({ canWrite: () => false, forgetAccess: vi.fn(), useAccessStore: { getState: () => ({}) } }));
+const backgroundTime = vi.hoisted(() => ({ begin: vi.fn(), end: vi.fn() }));
+vi.mock('../../modules/subby-background-time', () => ({ backgroundTime }));
 const inactivity = vi.hoisted(() => ({ cancelInactivityWarning: vi.fn(async () => {}), planInactivityWarning: vi.fn(async () => {}) }));
 vi.mock('./inactivity', () => inactivity);
 vi.mock('./apply', () => ({ takePulledLogs: () => [], quietNextRun: () => {} }));
@@ -43,7 +45,7 @@ vi.mock('./keystore', () => ({
   clearSyncSecrets: async () => {},
 }));
 
-const { syncNow, requestSync, turnOffSync } = await import('./engine');
+const { syncNow, requestSync, syncBeforeSuspend, turnOffSync } = await import('./engine');
 const { SyncCancelled } = await import('./api');
 const { cancelSession, dropSession, saveSync, sessionFor, useSyncStore } = await import('./state');
 
@@ -141,5 +143,33 @@ describe('the sync settings', () => {
     await expect(sessionFor({ ...settings, server: `${url}/other` }).request('GET', '/v1/keys')).rejects.toBeInstanceOf(SyncCancelled);
     dropSession();
     await expect(sessionFor(settings).request('GET', '/v1/keys')).rejects.toMatchObject({ status: 500 });
+  });
+});
+
+describe('leaving the foreground', () => {
+  it('sends a waiting run at once, holding background time until it is done, and tries a failed one once more', async () => {
+    await settingsStore.getState().set('sync', family('01a1aff5-0000-7000-8000-000000000003'));
+    logRequests = 1; // the log answers 500: every run fails
+    backgroundTime.begin.mockClear();
+    backgroundTime.end.mockClear();
+    requestSync(60_000);
+    const leaving = syncBeforeSuspend();
+    expect(backgroundTime.begin).toHaveBeenCalledWith(30);
+    await leaving;
+    // Two runs, each stopping at the log; the hold ended once, after both.
+    expect(logRequests).toBe(3);
+    expect(backgroundTime.begin).toHaveBeenCalledTimes(1);
+    expect(backgroundTime.end).toHaveBeenCalledTimes(1);
+    await turnOffSync(); // drops the retry the failures asked for
+  });
+
+  it('holds nothing when there is nothing to send', async () => {
+    await settingsStore.getState().set('sync', family('01a1aff5-0000-7000-8000-000000000004'));
+    logRequests = 1;
+    backgroundTime.begin.mockClear();
+    await syncBeforeSuspend();
+    expect(backgroundTime.begin).not.toHaveBeenCalled();
+    expect(logRequests).toBe(1);
+    await turnOffSync();
   });
 });

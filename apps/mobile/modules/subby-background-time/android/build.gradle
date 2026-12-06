@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'baby.subby.app'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.subbybackgroundtime"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // The version expo-background-task brings, so Gradle resolves one WorkManager.
+  implementation 'androidx.work:work-runtime-ktx:2.9.1'
+}

@@ -25,6 +25,7 @@ vi.mock('expo-device', () => ({ modelName: 'Pixel 10' }));
 vi.mock('expo-application', () => ({ getAndroidId: () => '5f3a9c2e7b1d4a60' }));
 vi.mock('expo-localization', () => ({ getLocales: () => [], getCalendars: () => [] }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+vi.mock('../../modules/subby-background-time', () => ({ backgroundTime: null }));
 const files = vi.hoisted(() => new Map<string, Uint8Array>());
 vi.mock('../photos', () => ({
   photoSize: (ref: string) => files.get(ref)?.length ?? null,
