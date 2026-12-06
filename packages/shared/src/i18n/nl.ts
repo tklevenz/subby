@@ -493,6 +493,7 @@ export const nl: Translation = {
   'settings.diagnostics': 'Diagnose delen',
   'settings.about': "Over Subby",
   'settings.privacy': "Privacybeleid",
+  'settings.terms': "Voorwaarden",
   'settings.sourceCode': "Broncode",
   'settings.licenses': "Opensourcelicenties",
   'licenses.lead': "Subby is open source: de app onder de MIT-licentie, Subby Sync (de server) onder de AGPL-3.0. Hij is gebouwd op deze opensourceprojecten; tik op een project voor de licentie.",

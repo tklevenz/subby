@@ -532,6 +532,7 @@ export const en = {
   'settings.diagnostics': 'Share diagnostics',
   'settings.about': "About",
   'settings.privacy': "Privacy policy",
+  'settings.terms': "Terms",
   'settings.sourceCode': "Source code",
   'settings.licenses': "Open source licenses",
   'licenses.lead': "Subby is open source: the app under the MIT license, Subby Sync (the server) under the AGPL-3.0. It is built on these open source projects; tap one for its license.",

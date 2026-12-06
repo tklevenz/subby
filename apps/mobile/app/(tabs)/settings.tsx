@@ -57,6 +57,7 @@ async function showDiagnostics() {
 }
 
 const PRIVACY_URL = 'https://subby.baby/privacy/'; // i18n-ignore
+const TERMS_URL = 'https://subby.baby/terms/'; // i18n-ignore
 const SOURCE_URL = 'https://github.com/tklevenz/subby'; // i18n-ignore
 
 export default function SettingsScreen() {
@@ -227,6 +228,7 @@ export default function SettingsScreen() {
       <SectionLabel>{t('settings.about')}</SectionLabel>
       <Card>
         <Row label={t('settings.privacy')} onPress={() => void Linking.openURL(PRIVACY_URL)} right={<Chevron />} />
+        <Row label={t('settings.terms')} onPress={() => void Linking.openURL(TERMS_URL)} right={<Chevron />} />
         <Row label={t('settings.sourceCode')} onPress={() => void Linking.openURL(SOURCE_URL)} right={<Chevron />} />
         <Row label={t('settings.licenses')} onPress={() => router.push('/licenses')} right={<Chevron />} />
       </Card>

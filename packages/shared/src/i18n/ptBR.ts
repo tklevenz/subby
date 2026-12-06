@@ -493,6 +493,7 @@ export const ptBR: Translation = {
   'settings.diagnostics': 'Compartilhar diagnóstico',
   'settings.about': "Sobre",
   'settings.privacy': "Política de privacidade",
+  'settings.terms': "Termos de uso",
   'settings.sourceCode': "Código-fonte",
   'settings.licenses': "Licenças de código aberto",
   'licenses.lead': "O Subby é de código aberto: o app sob a licença MIT e o Subby Sync (o servidor) sob a AGPL-3.0. Ele é feito com estes projetos de código aberto; toque em um para ver a licença.",

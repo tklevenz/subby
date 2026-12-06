@@ -493,6 +493,7 @@ export const es: Translation = {
   'settings.diagnostics': 'Compartir diagnóstico',
   'settings.about': "Acerca de",
   'settings.privacy': "Política de privacidad",
+  'settings.terms': "Términos de uso",
   'settings.sourceCode': "Código fuente",
   'settings.licenses': "Licencias de código abierto",
   'licenses.lead': "Subby es de código abierto: la app bajo la licencia MIT y Subby Sync (el servidor) bajo la AGPL-3.0. Está hecha con estos proyectos de código abierto; toca uno para ver su licencia.",
