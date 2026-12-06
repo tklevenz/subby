@@ -40,11 +40,11 @@ describe('hydrate', () => {
   it('fills in reminder and alert settings added after they were stored', async () => {
     db.insert(schema.settingsTable).values([
       { key: 'reminders', value: { enabled: false, feed: { enabled: true, intervalMin: 120 } } },
-      { key: 'familyAlerts', value: { enabled: true } },
+      { key: 'familyAlerts', value: { enabled: true, nights: false } },
     ]).run();
     await store().hydrate();
     expect(store().reminders).toMatchObject({ enabled: false, feed: { enabled: true, intervalMin: 120 }, diaper: { enabled: false, intervalMin: 180 } });
-    expect(store().familyAlerts).toEqual({ enabled: true, wakeUps: true, nights: false, medications: false });
+    expect(store().familyAlerts).toEqual({ enabled: true, wakeUps: true, medications: false });
   });
 
   it('removes the old dogfooding sync log row', async () => {

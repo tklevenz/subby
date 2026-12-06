@@ -155,16 +155,10 @@ export default function SettingsScreen() {
               }
             />
             {familyAlerts.enabled ? (
-              <>
-                <Row
-                  label={t('settings.familyWake')}
-                  right={<Toggle accessibilityLabel={t('settings.familyWake')} value={familyAlerts.wakeUps} onValueChange={(wakeUps) => setFamilyAlerts({ wakeUps })} />}
-                />
-                <Row
-                  label={t('settings.familyNights')}
-                  right={<Toggle accessibilityLabel={t('settings.familyNights')} value={familyAlerts.nights} onValueChange={(nights) => setFamilyAlerts({ nights })} />}
-                />
-              </>
+              <Row
+                label={t('settings.familyWake')}
+                right={<Toggle accessibilityLabel={t('settings.familyWake')} value={familyAlerts.wakeUps} onValueChange={(wakeUps) => setFamilyAlerts({ wakeUps })} />}
+              />
             ) : null}
             <Row
               label={t('settings.familyMeds')}
@@ -179,7 +173,7 @@ export default function SettingsScreen() {
             />
           </Card>
           <Text className="text-ink-ghost text-xs mt-2 mx-1 leading-5">
-            {t(familyAlerts.nights ? 'settings.familyNoteNights' : 'settings.familyNoteNaps')}
+            {t('settings.familyNote')}
             {sync.push && sync.pushToken ? '' : t('settings.familyNoPush')}
           </Text>
         </View>

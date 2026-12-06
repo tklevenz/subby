@@ -8,17 +8,15 @@ import { formatDose } from './units';
 
 /** Device-local: what this phone hears about when another phone in the family logs. Not a reminder: its own switch. */
 export type FamilyAlertSettings = {
-  /** A sleep starts. */
+  /** A sleep starts: naps and bedtime (decided 2026-12-06: one switch; night wakings never notify). */
   enabled: boolean;
   /** It ends (replaces the "asleep" notification). */
   wakeUps: boolean;
-  /** Bedtime and the morning too, not only naps. Night wakings never notify. */
-  nights: boolean;
   /** A dose of medication is logged (on its own: no sleep alerts needed), so nobody gives it twice. */
   medications: boolean;
 };
 
-export const DEFAULT_FAMILY_ALERTS: FamilyAlertSettings = { enabled: false, wakeUps: true, nights: false, medications: false };
+export const DEFAULT_FAMILY_ALERTS: FamilyAlertSettings = { enabled: false, wakeUps: true, medications: false };
 
 /** Presented right away (not scheduled), so kept apart from the reminder ids the scheduler replaces. */
 export const FAMILY_ALERT_ID_PREFIX = 'kl-family:';
@@ -101,7 +99,7 @@ export function familyAlerts(input: {
         !on ||
         now - after.startedAt > FAMILY_ALERT_RECENT_MS ||
         // Back asleep after a night waking: the night already notified.
-        (!nap && (!settings.nights || firstPiece() !== after.id));
+        (!nap && firstPiece() !== after.id);
       if (quiet) {
         if (undone) out.push({ kind: 'dismiss', id: `${FAMILY_ALERT_ID_PREFIX}sleep:${firstPiece()}` });
         continue;
@@ -122,7 +120,7 @@ export function familyAlerts(input: {
       const night = nap ? undefined : nightOf(groupNights(sleeps(), now), after.id);
       const nightId = night ? `${FAMILY_ALERT_ID_PREFIX}sleep:${night.pieces[0]!.id}` : id;
       const fresh = now - after.endedAt! <= FAMILY_ALERT_RECENT_MS;
-      if (on && settings.wakeUps && fresh && (nap || settings.nights)) {
+      if (on && settings.wakeUps && fresh) {
         out.push({
           kind: 'show',
           id: nightId,

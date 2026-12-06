@@ -33,7 +33,7 @@ describe('familyAlerts', () => {
       { kind: 'show', id: id(nap), title: 'Emma woke up', body: 'Napped 1h 20m · logged on Pixel 10', childId: nap.childId },
     ]);
     // Without wake-ups, the "asleep" one goes away instead.
-    expect(run([{ before: nap, after: up, by: 'x' }], at(0, 15, 3), [up], { enabled: true, wakeUps: false, nights: false, medications: false })).toEqual([
+    expect(run([{ before: nap, after: up, by: 'x' }], at(0, 15, 3), [up], { enabled: true, wakeUps: false, medications: false })).toEqual([
       { kind: 'dismiss', id: id(nap) },
     ]);
   });
@@ -49,11 +49,11 @@ describe('familyAlerts', () => {
     expect(run([{ before: null, after: done, by: 'x' }], at(0, 15), [done])).toEqual([]);
   });
 
-  it('tells about nights only when asked, and never about night wakings', () => {
-    const nights = { enabled: true, wakeUps: true, nights: true, medications: false };
+  it('tells about bedtime and the morning with the same switch, and never about night wakings', () => {
+    const nights = { ...DEFAULT_FAMILY_ALERTS, enabled: true };
     const past = history(0);
     const bed = entry({ type: 'sleep', nap: false }, at(0, 19, 30), null);
-    expect(run([{ before: null, after: bed, by: 'x' }], at(0, 19, 31), [...past, bed])).toEqual([]);
+    expect(run([{ before: null, after: bed, by: 'x' }], at(0, 19, 31), [...past, bed], DEFAULT_FAMILY_ALERTS)).toEqual([]);
     expect(run([{ before: null, after: bed, by: 'x' }], at(0, 19, 31), [...past, bed], nights)).toMatchObject([
       { kind: 'show', id: id(bed), title: 'Emma is down for the night' },
     ]);
@@ -100,7 +100,7 @@ describe('medication given on another phone', () => {
   });
 
   it("says they woke up when this morning's nap arrived in the same pull", () => {
-    const nights = { enabled: true, wakeUps: true, nights: true, medications: false };
+    const nights = { ...DEFAULT_FAMILY_ALERTS, enabled: true };
     const bed = entry({ type: 'sleep', nap: false }, at(-1, 19, 30), null);
     const up = ended(bed, at(0, 6, 30));
     const nap = entry({ type: 'sleep', nap: true }, at(0, 9, 30), null);

@@ -139,7 +139,9 @@ export const useSettingsStore = create<SettingsState>((setState) => ({
     }
     // Nested defaults, so reminder kinds added later get their defaults too.
     const reminders = { ...DEFAULTS.reminders, ...stored.reminders };
-    const familyAlerts = { ...DEFAULTS.familyAlerts, ...stored.familyAlerts };
+    // `nights` (a separate bedtime switch until 2026-12-06) is gone: the sleep switch covers bedtime now.
+    const { nights: _nights, ...storedAlerts } = (stored.familyAlerts ?? {}) as Partial<Settings['familyAlerts']> & { nights?: boolean };
+    const familyAlerts = { ...DEFAULTS.familyAlerts, ...storedAlerts };
     applyLanguage(stored.language ?? DEFAULTS.language);
     // Units and clock start as the phone's, then stay as stored (a trip abroad doesn't flip them).
     const regional: Partial<Settings> = {};
