@@ -195,6 +195,30 @@ describe.skipIf(!server)('sync with the real server', () => {
     expect((await otherPulled()).get(bottle.id)?.body).toMatchObject({ payload: { amountMl: 110 } });
   });
 
+  it('sends an entry logged during a run that already pushed when the screen locks right after', async () => {
+    // The app opened and its run is past the push (pulling) when a sleep is logged and the screen locks.
+    let leaving: Promise<void> | null = null;
+    let logged: LogEntry | null = null;
+    const plain = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (!leaving && String(input).includes('/v1/sync/pull')) {
+        logged = await useLogStore.getState().addLog({ type: 'diaper', condition: 'dirty' });
+        engine.requestSync(); // what the store subscription does
+        leaving = engine.syncBeforeSuspend();
+      }
+      return plain(input, init);
+    };
+    try {
+      await engine.syncNow();
+      await leaving;
+    } finally {
+      globalThis.fetch = plain;
+    }
+    expect(logged).not.toBeNull();
+    expect(await pending()).toBe(0);
+    expect((await otherPulled()).has(logged!.id)).toBe(true);
+  });
+
   it('a phone that may not push keeps pulling, and its newer edit wins over an older one pulled', async () => {
     access.canWrite = false;
     try {

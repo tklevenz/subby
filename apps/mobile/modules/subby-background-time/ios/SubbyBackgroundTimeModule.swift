@@ -18,6 +18,11 @@ public class SubbyBackgroundTimeModule: Module {
     Function("end") {
       DispatchQueue.main.async { self.endTask() }
     }
+
+    // A reload (development) or teardown mustn't leave a task open.
+    OnDestroy {
+      DispatchQueue.main.async { self.endTask() }
+    }
   }
 
   private func beginTask() {

@@ -224,7 +224,13 @@ export async function syncBeforeSuspend() {
   if (holds++ === 0) backgroundTime?.begin(HOLD_SECONDS);
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (await (running ?? syncNow()).then(() => true, () => false)) break;
+      // A requested run asks for one even during a run: that one may be past its push already (an entry logged
+      // a moment after the app opened, then the screen locked). Otherwise the run going on is enough.
+      const run = attempt === 0 && requested ? syncNow() : (running ?? syncNow());
+      if (await run.then(() => true, () => false)) break;
+      // The failure armed a retry by timer; this try replaces it.
+      if (timer) clearTimeout(timer);
+      timer = null;
     }
   } finally {
     if (--holds === 0) backgroundTime?.end();
