@@ -279,6 +279,7 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
 ## After launch
 
 - [ ] **X5 Pad record sizes** (from L1, 2026-12-06): the server sees each encrypted record's exact size, the one thing about content it can infer anything from. Round ciphertext up to fixed size steps before encrypting (a sync format change: old apps must still read unpadded records). Strengthens the privacy page's "nothing about anyone's health can be learned".
+- [ ] **X7 Register the Subby trademark** (from O8, 2026-12-07): no filing before launch. Reconsider once Subby has users: a Benelux (BOIP) or EU (EUIPO) word mark in classes 9 and 42, roughly €300–400 or about €1,000. Run the TMview search again first (O8 has the 2026-12-07 results), and watch the UK, where "Subby Apps" (UK00004429138) covers software applications in general.
 - [ ] **X6 Support email upkeep** (from L5): the privacy page says support email is kept at most a year after the conversation ends; delete older threads in Gmail, e.g. once a year.
 - [ ] **X4 Major updates after launch:** Expo SDK 58 (with a full device pass), `postgres` 4, TypeScript 7 and `@types/node` 26 on the server. [S8]
 - [ ] **X1 Push relay for self-hosted servers** (D12): free, rate-limited, switched on by the self-hoster; forwards content-free "sync now" pings to FCM/APNs.
