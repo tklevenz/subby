@@ -795,7 +795,7 @@ export const de: Translation = {
   'autoBackup.photosLeftOut': 'Ohne Fotos: Mit ihnen ist sie zu groß für die Sicherung des Handys.',
   'autoBackup.needsKey': 'Pausiert: Dieses Gerät hat das Passwort der Sicherung nicht. Gib es ein, oder ein neues, damit weiter gesichert wird.',
   'autoBackup.googleLast': 'Google hat Subby zuletzt {day} um {time} gesichert.',
-  'autoBackup.googleWaiting': 'Google sichert etwa einmal am Tag, während das Handy im WLAN lädt.',
+  'autoBackup.googleWaiting': 'Google sichert Subby alle paar Tage nachts, während das Handy im WLAN lädt.',
   'autoBackup.googleOff': 'Google hat Subby zuletzt {day} um {time} gesichert, vor einer Weile. Prüf in den Einstellungen deines Handys, ob die Sicherung an ist.',
   'autoBackup.googleNever': 'Google hat Subby noch nicht gesichert. Prüf in den Einstellungen deines Handys, ob die Sicherung an ist.',
   'autoBackup.googleTooBig': 'Google hat die Sicherung von Subby übersprungen: Sie war zu groß.',

@@ -231,8 +231,11 @@ export async function autoBackupTaskRegistered() {
 
 // --- Google's side (Android) -------------------------------------------------------------------------------------
 
-/** Google backs up about daily (charging, on Wi-Fi, idle): this long without one, it looks off. */
-export const GOOGLE_STALE_MS = 3 * DAY_MS;
+/**
+ * Google backs an app up in its own nightly run (charging, on Wi-Fi, idle), for apps it picks each night, and asks
+ * for a 7-day backoff after each one: about weekly (overnight capture, 2026-12-07). This long without one, it looks off.
+ */
+export const GOOGLE_STALE_MS = 10 * DAY_MS;
 
 export type GoogleBackupHealth =
   | { kind: 'waiting' }
@@ -242,7 +245,7 @@ export type GoogleBackupHealth =
 
 /**
  * From what our backup agent noted (modules/subby-backup), since automatic backups were turned on: Android can't say
- * whether backup is on, so a few days without Google backing us up is taken to mean it's off.
+ * whether backup is on, so more than a week without Google backing us up is taken to mean it's off.
  */
 export function googleBackupHealth(
   status: { lastBackupAt: number | null; quotaExceededAt: number | null },

@@ -795,7 +795,7 @@ export const ptBR: Translation = {
   'autoBackup.photosLeftOut': 'Sem fotos: com elas, fica grande demais para o backup do celular.',
   'autoBackup.needsKey': 'Pausado: este dispositivo não tem a senha do backup. Digite a senha, ou uma nova, para continuar fazendo backup.',
   'autoBackup.googleLast': 'O Google fez o último backup do Subby {day} às {time}.',
-  'autoBackup.googleWaiting': 'O Google faz backup mais ou menos uma vez por dia, enquanto o celular carrega no Wi-Fi.',
+  'autoBackup.googleWaiting': 'O Google faz backup do Subby à noite, a cada poucos dias, enquanto o celular carrega no Wi-Fi.',
   'autoBackup.googleOff': 'O Google fez o último backup do Subby {day} às {time}, já faz um tempo. Confira nas configurações do celular se o backup está ativado.',
   'autoBackup.googleNever': 'O Google ainda não fez backup do Subby. Confira nas configurações do celular se o backup está ativado.',
   'autoBackup.googleTooBig': 'O Google pulou o backup do Subby: estava grande demais.',

@@ -795,7 +795,7 @@ export const nl: Translation = {
   'autoBackup.photosLeftOut': 'Zonder foto’s: met foto’s is hij te groot voor de back-up van de telefoon.',
   'autoBackup.needsKey': 'Gepauzeerd: dit apparaat heeft het wachtwoord van de back-up niet. Vul het in, of een nieuw, om door te gaan met back-uppen.',
   'autoBackup.googleLast': 'Google heeft Subby het laatst {day} om {time} geback-upt.',
-  'autoBackup.googleWaiting': 'Google maakt ongeveer één keer per dag een back-up, terwijl de telefoon via wifi oplaadt.',
+  'autoBackup.googleWaiting': 'Google maakt om de paar dagen ’s nachts een back-up van Subby, terwijl de telefoon via wifi oplaadt.',
   'autoBackup.googleOff': 'Google heeft Subby het laatst {day} om {time} geback-upt, een tijd geleden. Controleer in de instellingen van je telefoon of de back-up aanstaat.',
   'autoBackup.googleNever': 'Google heeft nog geen back-up van Subby gemaakt. Controleer in de instellingen van je telefoon of de back-up aanstaat.',
   'autoBackup.googleTooBig': 'Google heeft de back-up van Subby overgeslagen: hij was te groot.',

@@ -847,7 +847,7 @@ export const en = {
   'autoBackup.photosLeftOut': "Without photos: with them, it's too big for the phone's backup.",
   'autoBackup.needsKey': "Paused: this device doesn't have the backup's passphrase. Enter it, or a new one, to keep backing up.",
   'autoBackup.googleLast': 'Google last backed up Subby {day} at {time}.',
-  'autoBackup.googleWaiting': 'Google backs up about once a day, while the phone charges on Wi-Fi.',
+  'autoBackup.googleWaiting': 'Google backs Subby up at night every few days, while the phone charges on Wi-Fi.',
   'autoBackup.googleOff': "Google last backed up Subby {day} at {time}, a while ago. Check that backup is on in your phone's settings.",
   'autoBackup.googleNever': "Google hasn't backed up Subby yet. Check that backup is on in your phone's settings.",
   'autoBackup.googleTooBig': "Google skipped Subby's backup: it was too big.",

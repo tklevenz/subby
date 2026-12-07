@@ -795,7 +795,7 @@ export const it: Translation = {
   'autoBackup.photosLeftOut': 'Senza foto: con le foto è troppo grande per il backup del telefono.',
   'autoBackup.needsKey': 'In pausa: questo dispositivo non ha la password del backup. Inseriscila, o una nuova, per continuare i backup.',
   'autoBackup.googleLast': 'Google ha fatto l’ultimo backup di Subby {day} alle {time}.',
-  'autoBackup.googleWaiting': 'Google fa il backup circa una volta al giorno, mentre il telefono si carica con il Wi-Fi.',
+  'autoBackup.googleWaiting': 'Google fa il backup di Subby di notte, ogni pochi giorni, mentre il telefono si carica con il Wi-Fi.',
   'autoBackup.googleOff': 'Google ha fatto l’ultimo backup di Subby {day} alle {time}, un po’ di tempo fa. Controlla nelle impostazioni del telefono che il backup sia attivo.',
   'autoBackup.googleNever': 'Google non ha ancora fatto il backup di Subby. Controlla nelle impostazioni del telefono che il backup sia attivo.',
   'autoBackup.googleTooBig': 'Google ha saltato il backup di Subby: era troppo grande.',

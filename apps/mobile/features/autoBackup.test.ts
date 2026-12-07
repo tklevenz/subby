@@ -191,12 +191,14 @@ describe("Google's backup", () => {
   const none = { lastBackupAt: null, quotaExceededAt: null };
   it('waits a few days for the first one, then says it looks off', () => {
     expect(auto.googleBackupHealth(none, NOW, NOW + DAY)).toEqual({ kind: 'waiting' });
-    expect(auto.googleBackupHealth(none, NOW, NOW + 4 * DAY)).toEqual({ kind: 'off', at: null });
+    expect(auto.googleBackupHealth(none, NOW, NOW + 8 * DAY)).toEqual({ kind: 'waiting' });
+    expect(auto.googleBackupHealth(none, NOW, NOW + 11 * DAY)).toEqual({ kind: 'off', at: null });
   });
   it('is fine while backups keep coming, and off when they stop', () => {
     const at = NOW + DAY;
     expect(auto.googleBackupHealth({ ...none, lastBackupAt: at }, NOW, at + DAY)).toEqual({ kind: 'ok', at });
-    expect(auto.googleBackupHealth({ ...none, lastBackupAt: at }, NOW, at + 4 * DAY)).toEqual({ kind: 'off', at });
+    expect(auto.googleBackupHealth({ ...none, lastBackupAt: at }, NOW, at + 8 * DAY)).toEqual({ kind: 'ok', at });
+    expect(auto.googleBackupHealth({ ...none, lastBackupAt: at }, NOW, at + 11 * DAY)).toEqual({ kind: 'off', at });
   });
   it('says when Google skipped the app for its size, until a backup works again', () => {
     expect(auto.googleBackupHealth({ lastBackupAt: NOW, quotaExceededAt: NOW + DAY }, NOW, NOW + DAY)).toEqual({ kind: 'tooBig', at: NOW + DAY });

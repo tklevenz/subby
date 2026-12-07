@@ -42,7 +42,7 @@ Settings → Backup & restore (automatic backups on top, then the manual file); 
 - Over 20 MB (Google keeps 25 MB per app and skips the app past it), photos are left out (`photosLeftOut`).
 - Turning it off deletes the files and the key, so the phone's backup doesn't keep bringing back an old copy.
 - Restoring: onboarding offers a found backup first (`findAutoBackup`), opening `/backup?auto=1` (`openBackupFile`); after the restore, automatic backups are set up again with the passphrase just typed (the settings table didn't come back: the database isn't in Google's backup).
-- Android also shows when Google last took it: `modules/subby-backup`'s backup agent notes `lastBackupAt`, `restoredAt` and `quotaExceededAt` (apps can't ask whether backup is on), and `googleBackupHealth` reads "off" after 3 days without one. Test with `adb shell bmgr backupnow baby.subby.app`.
+- Android also shows when Google last took it: `modules/subby-backup`'s backup agent notes `lastBackupAt`, `restoredAt` and `quotaExceededAt` (apps can't ask whether backup is on), and `googleBackupHealth` reads "off" after 10 days without one (Google takes an app about weekly, in its own nightly run; Android's scheduled passes are rejected for every app, so "Transport rejected" in logcat means nothing). Test with `adb shell bmgr backupnow baby.subby.app`.
 
 ## Reminders (`features/reminders/scheduler.ts`)
 - expo-notifications, local only. `useReminderSync` (in `_layout`) re-plans on log/child/settings changes and app foreground, debounced and serialized.

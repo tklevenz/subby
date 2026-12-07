@@ -795,7 +795,7 @@ export const fr: Translation = {
   'autoBackup.photosLeftOut': 'Sans les photos : avec elles, elle est trop volumineuse pour la sauvegarde du téléphone.',
   'autoBackup.needsKey': 'En pause : cet appareil n’a pas le mot de passe de la sauvegarde. Saisissez-le, ou un nouveau, pour continuer à sauvegarder.',
   'autoBackup.googleLast': 'Google a sauvegardé Subby pour la dernière fois {day} à {time}.',
-  'autoBackup.googleWaiting': 'Google sauvegarde environ une fois par jour, quand le téléphone charge en Wi-Fi.',
+  'autoBackup.googleWaiting': 'Google sauvegarde Subby la nuit, à quelques jours d’intervalle, quand le téléphone charge en Wi-Fi.',
   'autoBackup.googleOff': 'Google a sauvegardé Subby pour la dernière fois {day} à {time}, il y a un moment. Vérifiez dans les réglages du téléphone que la sauvegarde est activée.',
   'autoBackup.googleNever': 'Google n’a pas encore sauvegardé Subby. Vérifiez dans les réglages du téléphone que la sauvegarde est activée.',
   'autoBackup.googleTooBig': 'Google a ignoré la sauvegarde de Subby : elle était trop volumineuse.',
