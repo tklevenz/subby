@@ -1,7 +1,7 @@
 import type { Child, LogEntry, LogPayload, PhotoBlob } from '@subby/shared';
 import type { ChildBody, LogBody } from '@subby/shared/sync/bodies';
 
-export { isValidBody, validBody, type ChildBody, type LogBody } from '@subby/shared/sync/bodies';
+export { isValidBody, sameBody, validBody, type ChildBody, type LogBody } from '@subby/shared/sync/bodies';
 
 export const childToBody = (c: Child): ChildBody => ({
   name: c.name,

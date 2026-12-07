@@ -330,6 +330,22 @@ describe.skipIf(!server)('sync with the real server', () => {
     await expect(rescued.login()).rejects.toMatchObject({ status: expect.any(Number) });
   });
 
+  it('settles what a server that went back still has under an older key, word for word (A24)', async () => {
+    await settle();
+    // Rows from before the last key: the server's copies are sealed with keys this phone pulled to their end.
+    const before = await epochNow();
+    expect(before).toBeGreaterThan(1);
+    // The server lost what this phone pulled last: it syncs everything again, and pushes every row once more.
+    await saveSync({ lastSeq: sync().lastSeq + 50 });
+    await engine.syncNow();
+    expect(sync().floors?.length).toBe(1);
+    expect(await pending()).toBe(0);
+    // An entry logged since still goes up, under the new key.
+    await useLogStore.getState().addLog({ type: 'diaper', condition: 'dirty' });
+    await engine.syncNow();
+    expect(await pending()).toBe(0);
+  });
+
   it('turns sync off: leaves the family and forgets its keys, keeping the data', async () => {
     await engine.turnOffSync();
     expect(useSettingsStore.getState().sync).toBeNull();

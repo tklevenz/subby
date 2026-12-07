@@ -36,7 +36,7 @@ import { checkServer, createFamily, isHttpError, normalizeServerUrl, sealEpochs,
 import { notifyFamily, notifyRemoved } from '../reminders/family';
 import { requestNotifications } from '../reminders/scheduler';
 import { IdentityLostError, clearSyncSecrets, deviceIdentity, ensureDeviceIdentity, hasDeviceIdentity, loadFamilyKeys, saveFamilyKeys } from './keystore';
-import { blobIdsOf, childToBody, logToBody } from './records';
+import { blobIdsOf, childToBody, logToBody, sameBody } from './records';
 import { downloadPhotos, forgetPhotoUploads, queueUnsyncedPhotos, uploadPhotos, uploadPhotosAsTheyAre } from './photos';
 import { canWrite, forgetAccess, refreshEntitlement, restoreQuietly, useAccessStore } from './access';
 import { cancelInactivityWarning, planInactivityWarning } from './inactivity';
@@ -511,6 +511,10 @@ async function pushAll(api: SyncSession, settings: SyncSettings, { keys, epoch, 
     });
     if (!records.length) continue;
     const version = new Map([...children, ...logs].map((r) => [r.id, r.updatedAt]));
+    const sent = new Map<string, { kind: 'child' | 'log'; deleted: boolean; body: unknown }>([
+      ...children.map((r) => [r.id, { kind: 'child' as const, deleted: r.isDeleted, body: childToBody(r) }] as const),
+      ...logs.map((r) => [r.id, { kind: 'log' as const, deleted: r.isDeleted, body: logToBody(r) }] as const),
+    ]);
     // The server takes at most MAX_REQUEST_BYTES per request: a batch of large notes goes up in several.
     for (const chunk of pushChunks(records)) {
       const res = await api.push(chunk);
@@ -527,6 +531,23 @@ async function pushAll(api: SyncSession, settings: SyncSettings, { keys, epoch, 
       const openedNewer = openAll(candidates, keys);
       const genuine = new Set<SyncRecord>(openedNewer.map((o) => o.record));
       const { settled, newer } = settlePush(chunk, res, (r) => genuine.has(r));
+      // After a restore every row goes up again, and the server answers with the copy it still has, sealed with an
+      // older key this phone pulled to its end (so not news, and not applied). If that copy says word for word what
+      // the row says, the row is on the server: settled (A24). It must be one every phone would take (`withinEpoch`,
+      // below the restore floors), or it would be on the server for nobody.
+      const answered = new Set([...settled, ...candidates.map((r) => r.id)]);
+      const stale = new Set(res.stale);
+      const copies = (res.newer ?? []).filter(
+        (r) => stale.has(r.id) && !answered.has(r.id) && keys.has(r.epoch) && withinEpoch({ closedAt }, r.epoch, r.seq) && belowFloors(syncSettings()?.floors, r.epoch, r.seq),
+      );
+      for (const { record: r, body } of openAll(copies, keys)) {
+        const mine = sent.get(r.id);
+        if (!mine || mine.kind !== r.kind || mine.deleted !== r.deleted || answered.has(r.id)) continue;
+        if (r.deleted || sameBody(r.kind, mine.body, body)) {
+          settled.push(r.id);
+          answered.add(r.id);
+        }
+      }
       // Pushed ids the server answered neither way are held too: each pass must leave the query smaller, or a
       // server could keep a phone pushing the same batch forever.
       const settledIds = new Set(settled);

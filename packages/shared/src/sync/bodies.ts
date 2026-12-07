@@ -42,3 +42,18 @@ export function validBody<T>(kind: RecordKind, body: unknown): T | null {
   const res = schema?.safeParse(body);
   return res?.success ? (res.data as T) : null;
 }
+
+/**
+ * Two bodies of a kind say word for word the same, once checked (key order and nulls in optional payload fields
+ * aside). False when either is malformed.
+ */
+export function sameBody(kind: RecordKind, a: unknown, b: unknown): boolean {
+  const x = validBody(kind, a);
+  const y = validBody(kind, b);
+  return x !== null && y !== null && sortedJson(x) === sortedJson(y);
+}
+
+const sortedJson = (value: unknown): string =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
+  );

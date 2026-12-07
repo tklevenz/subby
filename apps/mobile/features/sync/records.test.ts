@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Child, LogEntry } from '@subby/shared';
-import { blobIdsOf, bodyToChild, bodyToLog, childToBody, isValidBody, logToBody, needsPhotoUpload, validBody } from './records';
+import { blobIdsOf, bodyToChild, bodyToLog, childToBody, isValidBody, logToBody, needsPhotoUpload, sameBody, validBody } from './records';
 
 const blobA = { id: '0190a000-0000-7000-8000-0000000000aa', key: 'a-key' };
 const blobB = { id: '0190a000-0000-7000-8000-0000000000bb', key: 'b-key' };
@@ -113,6 +113,29 @@ describe('isValidBody', () => {
     const bottle = validBody<{ payload: Record<string, unknown> }>('log', log({ type: 'feed', method: 'bottle', amountMl: null }));
     expect(bottle?.payload.amountMl).toBeUndefined();
     expect(JSON.parse(JSON.stringify(bottle!.payload))).toEqual({ type: 'feed', method: 'bottle' });
+  });
+});
+
+describe('sameBody', () => {
+  it('compares what the bodies say, not how they were written', () => {
+    const body = logToBody(note);
+    // A copy that went through the server and back: keys in another order.
+    const reverse = (o: object) => Object.fromEntries(Object.entries(o).reverse());
+    const reordered = JSON.parse(JSON.stringify(reverse({ ...body, payload: reverse(body.payload) })));
+    expect(sameBody('log', body, reordered)).toBe(true);
+    expect(sameBody('child', childToBody(child), { ...childToBody(child) })).toBe(true);
+    // A null optional payload field is the same as a missing one.
+    const bottle = (payload: object) => ({ ...body, logType: 'feed', payload: { type: 'feed', method: 'bottle', ...payload } });
+    expect(sameBody('log', bottle({ amountMl: null }), bottle({}))).toBe(true);
+  });
+
+  it('tells different or malformed bodies apart', () => {
+    const body = logToBody(note);
+    expect(sameBody('log', body, { ...body, payload: { ...body.payload, text: 'First laugh' } })).toBe(false);
+    expect(sameBody('log', body, { ...body, startedAt: 501 })).toBe(false);
+    expect(sameBody('child', childToBody(child), { ...childToBody(child), photoBlob: null })).toBe(false);
+    expect(sameBody('log', body, null)).toBe(false);
+    expect(sameBody('log', null, null)).toBe(false);
   });
 });
 
