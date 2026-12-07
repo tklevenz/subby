@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromBase64, newRecoveryWords, toBase64 } from '@subby/shared/crypto';
 import { t } from '@subby/shared/i18n';
-import { decodeInviteQr, encodeInviteQr, type InviteResponse } from '@subby/shared/sync';
+import { decodeInviteQr, encodeInviteQr, type InviteResponse, type PushResponse } from '@subby/shared/sync';
 import type { LogEntry } from '@subby/shared';
 import { startSyncServer, type SyncServer } from '../../test/syncServer';
 // The server's simulated app: the other phone in the family.
@@ -55,14 +55,22 @@ const engine = await import('./engine');
 const family = await import('./family');
 const { saveSync, sessionFor, useSyncStore } = await import('./state');
 
-// The app's JSON requests: `beforePush` runs once, just before the app's next push goes out.
+// The app's JSON requests: `beforePush` runs once, just before the app's next push goes out, and `answerPush`
+// replaces the server's answer to it once (a hostile server).
 let beforePush: (() => Promise<void>) | null = null;
+let answerPush: ((real: PushResponse) => PushResponse) | null = null;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   if (beforePush && String(input).endsWith('/v1/sync/push')) {
     const run = beforePush;
     beforePush = null;
     await run();
+  }
+  if (answerPush && String(input).endsWith('/v1/sync/push')) {
+    const answer = answerPush;
+    answerPush = null;
+    const res = await realFetch(input, init);
+    return new Response(JSON.stringify(answer((await res.json()) as PushResponse)), { status: res.status, headers: res.headers });
   }
   return realFetch(input, init);
 };
@@ -342,6 +350,24 @@ describe.skipIf(!server)('sync with the real server', () => {
     expect(await pending()).toBe(0);
     // An entry logged since still goes up, under the new key.
     await useLogStore.getState().addLog({ type: 'diaper', condition: 'dirty' });
+    await engine.syncNow();
+    expect(await pending()).toBe(0);
+  });
+
+  it("doesn't take an older copy under an older key for a newer edit that says the same", async () => {
+    // An entry the server still has under an older key.
+    const current = await epochNow();
+    const { records } = await sessionFor(sync()).pull(0);
+    const old = records.find((r) => r.kind === 'log' && !r.deleted && r.epoch < current && logRow(r.id));
+    expect(old).toBeDefined();
+    // Edited here back to what that copy says (an edit undone). A hostile server calls the push stale and shows
+    // the older copy, which says the same: that's not this edit, so it stays pending.
+    await useLogStore.getState().updateLog(old!.id, {});
+    expect(logRow(old!.id)!.updatedAt).toBeGreaterThan(old!.updatedAt);
+    answerPush = (real) => ({ seq: real.seq, accepted: [], stale: [old!.id], newer: [old!] });
+    await engine.syncNow();
+    expect(logRow(old!.id)?.syncStatus).toBe('pending');
+    // An honest server's answer settles it.
     await engine.syncNow();
     expect(await pending()).toBe(0);
   });

@@ -25,7 +25,7 @@ import {
   type DeviceLogState,
   type RestoreFloor,
 } from '@subby/shared/crypto';
-import { MAX_RECORD_DATA, clockOff, clockOffset, pageContinues, pushChunks, serverWentBack, settlePush, sealRecord, type SyncRecord } from '@subby/shared/sync';
+import { MAX_RECORD_DATA, clockOff, clockOffset, compareVersions, pageContinues, pushChunks, serverWentBack, settlePush, sealRecord, type SyncRecord } from '@subby/shared/sync';
 import { db, schema } from '../../db/client';
 import { markAllPending } from './pending';
 import { useChildStore } from '../../store/useChildStore';
@@ -534,11 +534,19 @@ async function pushAll(api: SyncSession, settings: SyncSettings, { keys, epoch, 
       // After a restore every row goes up again, and the server answers with the copy it still has, sealed with an
       // older key this phone pulled to its end (so not news, and not applied). If that copy says word for word what
       // the row says, the row is on the server: settled (A24). It must be one every phone would take (`withinEpoch`,
-      // below the restore floors), or it would be on the server for nobody.
+      // below the restore floors), or it would be on the server for nobody. Only for a row in this push, and a copy
+      // at its version or newer: an older copy saying the same isn't this edit (one undone after it was synced).
       const answered = new Set([...settled, ...candidates.map((r) => r.id)]);
-      const stale = new Set(res.stale);
+      const pushed = new Map(chunk.map((r) => [r.id, r]));
+      const stale = new Set(res.stale.filter((id) => pushed.has(id)));
       const copies = (res.newer ?? []).filter(
-        (r) => stale.has(r.id) && !answered.has(r.id) && keys.has(r.epoch) && withinEpoch({ closedAt }, r.epoch, r.seq) && belowFloors(syncSettings()?.floors, r.epoch, r.seq),
+        (r) =>
+          stale.has(r.id) &&
+          !answered.has(r.id) &&
+          compareVersions(r, pushed.get(r.id)!) >= 0 &&
+          keys.has(r.epoch) &&
+          withinEpoch({ closedAt }, r.epoch, r.seq) &&
+          belowFloors(syncSettings()?.floors, r.epoch, r.seq),
       );
       for (const { record: r, body } of openAll(copies, keys)) {
         const mine = sent.get(r.id);
