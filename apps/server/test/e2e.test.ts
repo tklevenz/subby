@@ -1358,7 +1358,9 @@ describe.skipIf(!reachable)('sync server', () => {
 
     it('refuses pending, cancelled and unknown purchases, and products sent as the wrong kind', async () => {
       const { a } = await pairedFamily(base);
-      await expectStatus(buy(a, 'google', 'sync_family', googlePurchase(a, 'sync_family', 2)), 409);
+      // Paid with cash at a shop: not through yet, and said so by a flag, not only in words.
+      const pending = await buy(a, 'google', 'sync_family', googlePurchase(a, 'sync_family', 2)).catch((e: unknown) => e);
+      expect(pending).toMatchObject({ status: 409, body: { purchasePending: true } });
       // Cancelled: refused, and consumed, so the account can buy again.
       const cancelled = googlePurchase(a, 'sync_family', 1);
       await expectStatus(buy(a, 'google', 'sync_family', cancelled), 403);

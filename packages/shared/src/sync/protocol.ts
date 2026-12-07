@@ -301,6 +301,9 @@ export const PurchaseSchema = z.object({
  */
 export type PurchaseInUseResponse = { statusCode: 409; message: string; purchaseInUse: true; movableAt?: number };
 
+/** 409 from POST /v1/purchases: the store has the purchase, but its payment isn't through yet (cash at a shop). */
+export type PurchasePendingResponse = { statusCode: 409; message: string; purchasePending: true };
+
 /** 409 from POST /v1/log: an `add` would take the family over its device limit. */
 export type FamilyFullResponse = { statusCode: 409; message: string; familyFull: true; deviceLimit: number };
 

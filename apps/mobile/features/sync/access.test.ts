@@ -217,7 +217,7 @@ describe('buy', () => {
   });
 
   it.each([
-    [new SyncHttpError(409, "The payment isn't through yet"), PurchasePending],
+    [new SyncHttpError(409, "The payment isn't through yet", { purchasePending: true }), PurchasePending],
     [new SyncHttpError(403, 'This purchase was refunded'), Error],
     [new SyncHttpError(0, 'offline'), Error],
     [new SyncHttpError(503, 'busy'), Error],

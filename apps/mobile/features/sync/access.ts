@@ -223,7 +223,7 @@ async function sendOnce(api: SyncSession, p: Purchase, kind: ProductKind, move: 
       await finish(p).catch(() => {});
       throw taken;
     }
-    if (isHttpError(e, 409) && /isn.t through/.test(e.message)) throw new PurchasePending(); // i18n-ignore
+    if (isHttpError(e, 409) && e.body?.purchasePending) throw new PurchasePending();
     // Refunded or cancelled (the server consumes a refunded Google purchase, so the account can buy again).
     if (isHttpError(e, 403) && /cancelled|refunded/.test(e.message)) throw new Error(t('access.refunded')); // i18n-ignore
     // Never for a move: the next sync doesn't send it again, so the error itself says what went wrong.

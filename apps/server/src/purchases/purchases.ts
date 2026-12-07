@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { DEVICE_LIMITS, MOVE_INTERVAL_MS, PRODUCTS, PurchaseSchema, productKind, type EntitlementResponse, type PurchaseInUseResponse } from '@subby/shared/sync';
+import { DEVICE_LIMITS, MOVE_INTERVAL_MS, PRODUCTS, PurchaseSchema, productKind, type EntitlementResponse, type PurchaseInUseResponse, type PurchasePendingResponse } from '@subby/shared/sync';
 import { CONFIG, type Config } from '../config';
 import { DB, schema, type Db } from '../db/db';
 import { familyTransaction } from '../db/lock';
@@ -70,7 +70,7 @@ export class PurchasesService {
     } catch (e) {
       const outcome = e instanceof PurchasePending ? 'pending' : e instanceof PurchaseRefused ? 'refused' : 'error';
       this.metrics.count(`purchase_${purchase.store}_${outcome}`);
-      if (e instanceof PurchasePending) throw new ConflictException(e.message);
+      if (e instanceof PurchasePending) throw new ConflictException({ statusCode: 409, message: e.message, purchasePending: true } satisfies PurchasePendingResponse);
       // A refunded Google purchase the device still shows as owned: consumed, so the account can buy it again, and
       // revoked in the family it unlocks. The hourly `voidedpurchases` check does the same, but Google never lists
       // refunds of license testers' orders there (seen 2026-11-24 and 2026-12-02).
