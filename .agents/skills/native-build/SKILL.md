@@ -37,6 +37,7 @@ Team `L33LRKM2NX`, automatic signing.
   then `xcrun devicectl device install app --device <udid> ~/Library/Developer/Xcode/DerivedData/Subby-device/Build/Products/Debug-iphoneos/Subby.app`.
 - Keep Xcode's output out of `ios/build`: Expo's codegen lives in `ios/build/generated`. A `-derivedDataPath build` once broke a rebuild until `pod install`, and its Swift package checkouts (with their own JS tests) broke typecheck and tests.
 - Release builds print a harmless "command failed with exit code 0" line.
+- A locked or absent device makes `-destination 'id=<udid>'` time out ("The device needs to be unlocked"). To compile without it (e.g. to check a native module builds), use `-destination 'generic/platform=iOS'` with the same derived data path; install later with `devicectl`.
 - The device needs Developer Mode, and no Apple ID. "Unable to verify app" after an iPadOS update went away with an uninstall and reinstall.
 - iOS keeps Keychain items (SecureStore) across an uninstall: turn sync off before deleting the app, or the reinstall comes back with the old sync identity.
 
