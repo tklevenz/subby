@@ -205,7 +205,7 @@ export const es: Translation = {
   'history.pickDay': '{day}, elige un día',
   'history.backToToday': 'Volver a hoy',
   'day.naps': { one: '{count} siesta', other: '{count} siestas' },
-  'day.nightAndNaps': 'noche + {naps}',
+  'day.plusNaps': { one: '+ {span} de siesta', other: '+ {span} de siestas' },
   'day.night': 'noche',
   'day.sleep': 'Sueño',
   'day.feeds': 'Tomas',

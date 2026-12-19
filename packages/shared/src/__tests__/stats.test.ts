@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, averageStats, dailyStats, dayRange, sleepSegments, solidsReport } from '../domain/stats';
+import { addDays, averageStats, dailyStats, dayRange, isNapTime, sleepSegments, solidsReport } from '../domain/stats';
 import { entry } from './fixtures';
 
 const H = 3_600_000;
 const day0 = new Date(2026, 9, 10).getTime(); // local midnight
 const at = (dayOffset: number, hour: number) => addDays(day0, dayOffset) + hour * H;
+
+describe('isNapTime', () => {
+  it('makes 06:00–17:59 starts naps and the rest night, every day the same', () => {
+    expect(isNapTime(at(0, 5.99))).toBe(false);
+    expect(isNapTime(at(0, 6))).toBe(true);
+    expect(isNapTime(at(0, 17.99))).toBe(true);
+    expect(isNapTime(at(0, 18))).toBe(false);
+    expect(isNapTime(at(0, 19 + 40 / 60))).toBe(false);
+  });
+});
 
 describe('dailyStats', () => {
   const days = dayRange(addDays(day0, 1), 2);

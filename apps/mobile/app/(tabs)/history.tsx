@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TabHeader from '../../components/TabHeader';
 import { AngleDown, AngleLeft, AngleRight } from '../../components/icons';
 import CalendarSheet from '../../components/datetime/CalendarSheet';
-import { addDays, dailyStats, startOfDay, MINUTE_MS } from '@subby/shared';
+import { addDays, dailyStats, groupNights, morningNight, startOfDay, MINUTE_MS } from '@subby/shared';
 import { DayLog, DayTotals } from '../../components/history/DayLog';
 import { useLogQuery } from '../../store/queries';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -33,6 +33,7 @@ export default function HistoryScreen() {
   // after: the rest of a night that started this evening, so its block shows the whole night with every waking.
   const logs = useLogQuery({ from: addDays(anchor, -2), to: addDays(anchor, 2) });
   const stats = useMemo(() => (logs ? dailyStats(logs, days, now) : null), [logs, days, now]);
+  const night = useMemo(() => (logs ? morningNight(groupNights(logs, now), anchor, now) : undefined), [logs, anchor, now]);
   const [picking, setPicking] = useState(false);
   // The + logs on the day shown: another day at the current time of day (never later than now).
   const logAt = anchor === today ? undefined : Math.min(atTimeOfDay(anchor, now), now);
@@ -79,7 +80,7 @@ export default function HistoryScreen() {
           />
         </View>
 
-        {logs && stats ? <DayTotals stats={stats[0]!} units={units} /> : null}
+        {logs && stats ? <DayTotals stats={stats[0]!} night={night} units={units} /> : null}
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 32 }}>
         {logs ? <DayLog logs={logs} day={anchor} now={now} /> : null}

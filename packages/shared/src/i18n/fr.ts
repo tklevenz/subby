@@ -205,7 +205,7 @@ export const fr: Translation = {
   'history.pickDay': '{day}, choisir un jour',
   'history.backToToday': 'Revenir à aujourd’hui',
   'day.naps': { one: '{count} sieste', other: '{count} siestes' },
-  'day.nightAndNaps': 'nuit + {naps}',
+  'day.plusNaps': { one: '+ {span} de sieste', other: '+ {span} de siestes' },
   'day.night': 'nuit',
   'day.sleep': 'Sommeil',
   'day.feeds': 'Repas',

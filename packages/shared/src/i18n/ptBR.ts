@@ -205,7 +205,7 @@ export const ptBR: Translation = {
   'history.pickDay': '{day}, escolha um dia',
   'history.backToToday': 'Voltar para hoje',
   'day.naps': { one: '{count} soneca', other: '{count} sonecas' },
-  'day.nightAndNaps': 'noite + {naps}',
+  'day.plusNaps': { one: '+ {span} de soneca', other: '+ {span} de sonecas' },
   'day.night': 'noite',
   'day.sleep': 'Sono',
   'day.feeds': 'Mamadas',

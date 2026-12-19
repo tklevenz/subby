@@ -6,7 +6,7 @@ import { Alert, Pressable, ScrollView, Text, View, useWindowDimensions } from 'r
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Baby, CalendarDays, ClockRotateLeft, Moon, PoopDroplet, Xmark, type IconComponent } from '../icons';
-import { activeSleep, describeDiaper, describeFeed, formatDuration, formatHoursMinutes, formatElapsed, groupNights, defaultNap, isNap, isNightWaking, isRunning, lastOfType, lastWakeAt, medicationsDue, predictNextSleep, pumpingDue, startOfDay, suggestedNextSide, type Child, type LogEntry, HOUR_MS, MINUTE_MS } from '@subby/shared';
+import { activeSleep, describeDiaper, describeFeed, formatDuration, formatHoursMinutes, formatElapsed, groupNights, isNap, isNapTime, isNightWaking, isRunning, lastOfType, lastWakeAt, medicationsDue, predictNextSleep, pumpingDue, startOfDay, suggestedNextSide, type Child, type LogEntry, HOUR_MS, MINUTE_MS } from '@subby/shared';
 import { useLogStore } from '../../store/useLogStore';
 import { useSettingsStore, type HomeTile } from '../../store/useSettingsStore';
 import { useSheetStore } from '../../store/useSheetStore';
@@ -204,8 +204,8 @@ function useTileContent(logs: LogEntry[], child: Child, now: number, offerUndo: 
       entryId: logs.find((l) => l.logType === 'sleep' && l.endedAt !== null)?.id,
       onPress: once(async () => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        // Nap or night from the usual bedtime (else the clock); editable afterwards.
-        const entry = await startTimer({ type: 'sleep', nap: defaultNap(logs, Date.now()) });
+        // Nap or night by the clock (`isNapTime`); editable afterwards.
+        const entry = await startTimer({ type: 'sleep', nap: isNapTime(Date.now()) });
         offerUndo({ label: t('home.sleepStarted'), undo: () => softDeleteLog(entry.id), sub: true });
       }),
     };

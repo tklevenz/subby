@@ -84,14 +84,23 @@ const statsOf = (n: Night): NightStats => ({
 });
 
 /**
- * Per day: the finished night that ended that morning (the longest, if a day has two), or null. One that began that
- * afternoon or evening is tonight's, ended only for now (awake for a waking), not the morning's.
+ * The night that ended on the morning of `day` (the longest, if a day has two), or one running into it until `now`;
+ * undefined without one. One that began that afternoon or evening is tonight's, ended only for now (awake for a
+ * waking), not the morning's.
  */
+export function morningNight(nights: Night[], day: number, now: number): Night | undefined {
+  const afternoon = new Date(day).setHours(14, 0, 0, 0);
+  const next = addDays(day, 1);
+  return nights
+    .filter((n) => (n.end ?? now) >= day && (n.end ?? now) < next && n.start < afternoon)
+    .sort((a, b) => b.asleepMs - a.asleepMs)[0];
+}
+
+/** Per day: the finished night that ended that morning (`morningNight`), or null. */
 export function nightsByDay(nights: Night[], days: number[]): (NightStats | null)[] {
+  const ended = nights.filter((n) => n.end !== null);
   return days.map((day) => {
-    const afternoon = new Date(day).setHours(14, 0, 0, 0);
-    const ended = nights.filter((n) => n.end !== null && n.end >= day && n.end < addDays(day, 1) && n.start < afternoon);
-    const night = ended.sort((a, b) => b.asleepMs - a.asleepMs)[0];
+    const night = morningNight(ended, day, 0);
     return night ? statsOf(night) : null;
   });
 }

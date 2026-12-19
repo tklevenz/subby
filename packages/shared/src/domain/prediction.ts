@@ -2,7 +2,7 @@ import type { Child } from '../schemas/child.schema';
 import type { LogEntry } from '../schemas/log.schema';
 import { growthAgeMonths } from './growth';
 import { NIGHT_GAP_MS, isSleepEntry as isSleep, type SleepEntry } from './nights';
-import { isNap, isNapTime, addDays } from './stats';
+import { isNap, addDays } from './stats';
 import { startOfDay } from './time';
 
 // SweetSpot-style nap prediction, entirely on device: typical wake windows for the
@@ -83,6 +83,12 @@ function completedSleeps(logs: LogEntry[]): SleepEntry[] {
   return out;
 }
 
+/**
+ * `cur` is the same night as `prev`, after a waking too long to merge (over NIGHT_GAP_MS, logged as a second night
+ * sleep): not a bedtime, and the time awake between them not a wake window. Over 10 h apart they're two nights.
+ */
+const continuesNight = (prev: SleepEntry, cur: SleepEntry) => !isNap(prev) && !isNap(cur) && cur.startedAt - prev.endedAt! < 10 * H;
+
 export type WakeWindow = {
   /** 0 = first window after night sleep, 1 = after the first nap, … */
   index: number;
@@ -102,7 +108,7 @@ export function wakeWindows(logs: LogEntry[], since: number): WakeWindow[] {
     const gap = cur.startedAt - prev.endedAt!;
     // A gap over 10 h is a night that wasn't logged: the count of naps starts again.
     index = isNap(prev) && gap <= 10 * H ? index + 1 : 0;
-    if (cur.startedAt < since || gap <= 0 || gap > 10 * H) continue;
+    if (cur.startedAt < since || gap <= 0 || gap > 10 * H || continuesNight(prev, cur)) continue;
     out.push({ index, minutes: gap / MIN, beforeNight: !isNap(cur) });
   }
   return out;
@@ -166,6 +172,11 @@ export function sleepHabits(all: LogEntry[], now: number, days = 7): SleepHabits
   // The morning wake-up comes from mornings: a stretch that ended in the evening (a long waking after it) isn't one.
   const mornings = nights.filter((n) => new Date(n.endedAt!).getHours() < 14);
   const naps = recent.filter(isNap);
+  // Bedtime is each night's first stretch: a stretch after a long waking would pull it towards midnight and beyond.
+  const bedtimes = nights.filter((n) => {
+    const prev = completed[completed.indexOf(n) - 1];
+    return !prev || !continuesNight(prev, n);
+  });
 
   // Nap lengths by index within the day (naps since the morning wake-up), counted over whole days: the window
   // may start mid-day, and that day's afternoon nap is still its second.
@@ -186,7 +197,7 @@ export function sleepHabits(all: LogEntry[], now: number, days = 7): SleepHabits
   return {
     napWindows,
     bedtimeWindow: bedXs.length >= MIN_SAMPLES ? median(bedXs) : null,
-    bedtimeClock: nights.length >= MIN_SAMPLES ? median(nights.map((n) => clockMinutes(n.startedAt))) : null,
+    bedtimeClock: bedtimes.length >= MIN_SAMPLES ? median(bedtimes.map((n) => clockMinutes(n.startedAt))) : null,
     wakeClock: mornings.length >= MIN_SAMPLES ? median(mornings.map((n) => clockMinutes(n.endedAt!, 0))) : null,
     napLengths: new Map(
       [...napLengths].filter(([, xs]) => xs.length >= MIN_SAMPLES).map(([i, xs]) => [i, median(xs)!]),
@@ -201,18 +212,6 @@ export function sleepHabits(all: LogEntry[], now: number, days = 7): SleepHabits
       return 0;
     })(),
   };
-}
-
-/**
- * The nap flag a sleep starting at `t` gets until someone sets it: night from an hour before the usual bedtime
- * until the usual wake-up (the last 7 days), so an early bedtime isn't a nap; the clock (`isNapTime`) until enough
- * nights are logged.
- */
-export function defaultNap(logs: LogEntry[], t: number): boolean {
-  const { bedtimeClock, wakeClock } = sleepHabits(logs.filter(isSleep), t);
-  if (bedtimeClock === null || wakeClock === null) return isNapTime(t);
-  const m = clockMinutes(t);
-  return !(m >= bedtimeClock - 60 && m < wakeClock + 24 * 60);
 }
 
 export type SleepPrediction = {

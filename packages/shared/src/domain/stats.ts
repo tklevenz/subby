@@ -17,10 +17,13 @@ export function dayRange(lastDay: number, count: number): number[] {
 const overlap = (start: number, end: number, from: number, to: number) =>
   Math.max(0, Math.min(end, to) - Math.max(start, from));
 
-/** A sleep starting at `t` is a nap by default: it starts during the day (07–19h). */
+/**
+ * A sleep starting at `t` is a nap by default: it starts during the day (06–18h, like Baby Buddy's default). A fixed
+ * window, not one from the baby's habits, so the default is the same every day (bedtimes vary by hours).
+ */
 export function isNapTime(t: number): boolean {
   const hour = new Date(t).getHours();
-  return hour >= 7 && hour < 19;
+  return hour >= 6 && hour < 18;
 }
 
 /** Explicit nap flag, else daytime sleeps count as naps (`isNapTime`). */

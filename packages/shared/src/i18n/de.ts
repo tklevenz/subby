@@ -205,7 +205,7 @@ export const de: Translation = {
   'history.pickDay': '{day}, Tag wählen',
   'history.backToToday': 'Zurück zu heute',
   'day.naps': { one: '{count} Nickerchen', other: '{count} Nickerchen' },
-  'day.nightAndNaps': 'Nacht + {naps}',
+  'day.plusNaps': { one: '+ {span} Nickerchen', other: '+ {span} Nickerchen' },
   'day.night': 'Nacht',
   'day.sleep': 'Schlaf',
   'day.feeds': 'Mahlzeiten',

@@ -205,7 +205,7 @@ export const nl: Translation = {
   'history.pickDay': '{day}, kies een dag',
   'history.backToToday': 'Terug naar vandaag',
   'day.naps': { one: '{count} dutje', other: '{count} dutjes' },
-  'day.nightAndNaps': 'nacht + {naps}',
+  'day.plusNaps': { one: '+ {span} dutje', other: '+ {span} dutjes' },
   'day.night': 'nacht',
   'day.sleep': 'Slaap',
   'day.feeds': 'Voedingen',

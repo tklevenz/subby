@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { averageNights, groupNights, nightOf, nightPieces, nightsByDay } from '../domain/nights';
+import { averageNights, groupNights, morningNight, nightOf, nightPieces, nightsByDay } from '../domain/nights';
 import { addDays } from '../domain/stats';
 import { entry } from './fixtures';
 
@@ -68,5 +68,16 @@ describe('nights', () => {
     // Last night still counts for today, even when it began after midnight.
     const late = entry({ type: 'sleep', nap: false }, at(0, 0, 30), at(0, 6, 30));
     expect(nightsByDay(groupNights([late, evening], at(0, 22, 45)), [day])[0]).toMatchObject({ asleepMs: 360 * MIN });
+  });
+
+  it("gives History the morning's night, still running or not, never tonight's", () => {
+    // At 03:00, last night is still going: asleep so far.
+    const running = entry({ type: 'sleep', nap: false }, at(-1, 20), null);
+    expect(morningNight(groupNights([running], at(0, 3)), day, at(0, 3))).toMatchObject({ asleepMs: 7 * 60 * MIN });
+    // Yesterday's page doesn't show it: it isn't over by yesterday's end.
+    expect(morningNight(groupNights([running], at(0, 3)), addDays(day, -1), at(0, 3))).toBeUndefined();
+    // In the evening, today still shows last night, not tonight's running one.
+    const tonight = entry({ type: 'sleep', nap: false }, at(0, 19, 30), null);
+    expect(morningNight(groupNights([a, b, c, tonight], at(0, 21)), day, at(0, 21))!.start).toBe(a.startedAt);
   });
 });

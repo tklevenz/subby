@@ -4,9 +4,9 @@ import {
   LogPayloadSchema,
   MINUTE_MS,
   TIMED_LOG_TYPES,
-  defaultNap,
   endBeforeStart,
   isCompletePayload,
+  isNapTime,
   isEmptySolids,
   overlappingSleep,
   pauseFeed,
@@ -46,7 +46,7 @@ export class Commands {
       case 'undo':
         return this.undo(childId, now);
       case 'sleep':
-        return this.timer(childId, on, runningTimer.sleep(logs), { type: 'sleep', nap: defaultNap(logs, now) }, now);
+        return this.timer(childId, on, runningTimer.sleep(logs), { type: 'sleep', nap: isNapTime(now) }, now);
       case 'tummy_time':
         return this.timer(childId, on, runningTimer.tummy_time(logs), { type: 'activity', kind: 'tummy_time' }, now);
       case 'pumping':
@@ -115,7 +115,7 @@ export class Commands {
     if (Math.max(startedAt, endedAt ?? 0) > now + MINUTE_MS) throw new Error("That's in the future");
     if (endBeforeStart(startedAt, endedAt)) throw new Error('The end is before the start');
 
-    if (payload.type === 'sleep') payload.nap ??= defaultNap(this.store.logs(childId), startedAt);
+    if (payload.type === 'sleep') payload.nap ??= isNapTime(startedAt);
     this.add(childId, payload, startedAt, endedAt);
   }
 

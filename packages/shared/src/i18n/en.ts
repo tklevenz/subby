@@ -232,7 +232,7 @@ export const en = {
   'history.backToToday': 'Back to today',
   // History's day.
   'day.naps': { one: '{count} nap', other: '{count} naps' },
-  'day.nightAndNaps': 'night + {naps}',
+  'day.plusNaps': { one: '+ {span} nap', other: '+ {span} naps' },
   'day.night': 'night',
   'day.sleep': 'Sleep',
   'day.feeds': 'Feeds',

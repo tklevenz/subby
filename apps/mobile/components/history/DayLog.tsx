@@ -21,12 +21,18 @@ import { colors } from '../../theme/colors';
 import { EmptyState } from '../brand/EmptyState';
 import NightBar, { stretchesOf } from '../NightBar';
 
-/** The day's sleep, feeds and diapers as plain figures in one row. */
-export function DayTotals({ stats, units }: { stats: DayStats; units: UnitSystem }) {
+/**
+ * The day's sleep, feeds and diapers as plain figures in one row. Sleep is the night that ended that morning (time
+ * asleep, so far while it runs) plus the day's naps, not the sleep between midnights: that adds a piece of last night
+ * to a piece of tonight, a figure nobody counts in. Trends keeps the midnight split for its per-day bars.
+ */
+export function DayTotals({ stats, night, units }: { stats: DayStats; night: Night | undefined; units: UnitSystem }) {
   const naps = stats.naps ? t('day.naps', { count: stats.naps }) : '';
-  const sleepSub = stats.nightMs && naps ? t('day.nightAndNaps', { naps }) : stats.nightMs ? t('day.night') : naps;
+  const sleep = night
+    ? { value: formatHoursMinutes(night.asleepMs), sub: stats.naps ? t('day.plusNaps', { count: stats.naps, span: formatHoursMinutes(stats.napMs) }) : t('day.night') }
+    : { value: stats.napMs ? formatHoursMinutes(stats.napMs) : '–', sub: naps };
   const items = [
-    { label: t('day.sleep'), className: 'text-violet-soft', value: stats.sleepMs ? formatHoursMinutes(stats.sleepMs) : '–', sub: sleepSub },
+    { label: t('day.sleep'), className: 'text-violet-soft', ...sleep },
     {
       label: t('day.feeds'),
       className: 'text-cyan-soft',

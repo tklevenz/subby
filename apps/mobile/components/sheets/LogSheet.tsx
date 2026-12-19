@@ -1,7 +1,7 @@
 import { t } from '@subby/shared/i18n';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { defaultNap, isCompletePayload, endBeforeStart, isEmptySolids, type LogPayload, type LogType, MINUTE_MS } from '@subby/shared';
+import { isCompletePayload, isNapTime, endBeforeStart, isEmptySolids, type LogPayload, type LogType, MINUTE_MS } from '@subby/shared';
 import { useLogStore } from '../../store/useLogStore';
 import { useSleepOverlaps } from '../../features/sleepOverlap';
 import { usePayloadForm } from '../../features/usePayloadForm';
@@ -40,12 +40,11 @@ export default function LogSheet({
   // Timed types start now with no end: "Start timer" runs from the start; logging a past one needs an end.
   const [startedAt, setStart] = useState(() => (initialStart ?? Date.now()) - startOffsetMin * MINUTE_MS);
   const [end, setEnd] = useState<number | null>(null);
-  // Nap or night follows the start time (the usual bedtime, else the clock) until the toggle is used.
-  const isNapAt = (t: number) => defaultNap(useLogStore.getState().logs, t);
+  // Nap or night follows the start time (`isNapTime`) until the toggle is used.
   const [napChosen, setNapChosen] = useState(initial !== undefined && 'nap' in initial);
   const form = usePayloadForm<LogPayload>(() => {
     const p = { ...defaultPayload(type), ...initial } as LogPayload;
-    return p.type === 'sleep' && !napChosen ? { ...p, nap: isNapAt(startedAt) } : p;
+    return p.type === 'sleep' && !napChosen ? { ...p, nap: isNapTime(startedAt) } : p;
   });
   const { payload } = form;
 
@@ -55,7 +54,7 @@ export default function LogSheet({
   };
   const setStartedAt = (t: number) => {
     setStart(t);
-    if (type === 'sleep' && !napChosen) form.patch({ nap: isNapAt(t) } as Partial<LogPayload>);
+    if (type === 'sleep' && !napChosen) form.patch({ nap: isNapTime(t) } as Partial<LogPayload>);
   };
   const complete = isCompletePayload(payload) && !isEmptySolids(payload);
   const invalidEnd = timed && endBeforeStart(startedAt, end);
