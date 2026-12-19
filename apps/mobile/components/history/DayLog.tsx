@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import {
   dayTimeline,
   formatHoursMinutes,
+  formatSpan,
   formatVolume,
   startOfDay,
   type DayStats,
@@ -24,13 +25,14 @@ import NightBar, { stretchesOf } from '../NightBar';
 /**
  * The day's sleep, feeds and diapers as plain figures in one row. Sleep is the night that ended that morning (time
  * asleep, so far while it runs) plus the day's naps, not the sleep between midnights: that adds a piece of last night
- * to a piece of tonight, a figure nobody counts in. Trends keeps the midnight split for its per-day bars.
+ * to a piece of tonight, a figure nobody counts in. Trends keeps the midnight split for its per-day bars. Sleep
+ * spans round down to the minute (`formatSpan`), like the entries below, so a one-piece night reads the same.
  */
 export function DayTotals({ stats, night, units }: { stats: DayStats; night: Night | undefined; units: UnitSystem }) {
   const naps = stats.naps ? t('day.naps', { count: stats.naps }) : '';
   const sleep = night
-    ? { value: formatHoursMinutes(night.asleepMs), sub: stats.naps ? t('day.plusNaps', { count: stats.naps, span: formatHoursMinutes(stats.napMs) }) : t('day.night') }
-    : { value: stats.napMs ? formatHoursMinutes(stats.napMs) : '–', sub: naps };
+    ? { value: formatSpan(night.asleepMs), sub: stats.naps ? t('day.plusNaps', { count: stats.naps, span: formatSpan(stats.napMs) }) : t('day.night') }
+    : { value: stats.napMs ? formatSpan(stats.napMs) : '–', sub: naps };
   const items = [
     { label: t('day.sleep'), className: 'text-violet-soft', ...sleep },
     {
@@ -145,7 +147,7 @@ function NightRow({ night, day, now }: { night: Night; day: number; now: number 
           <View className="flex-row items-center">
             <Pressable onPress={edit} accessibilityRole="button" className="flex-1 pl-3.5 pt-3 pb-2">
               <Text className="text-[15px] font-semibold text-ink" numberOfLines={1}>
-                {t(running ? 'day.nightAsleepSoFar' : 'day.nightAsleep', { span: formatHoursMinutes(night.asleepMs) })}
+                {t(running ? 'day.nightAsleepSoFar' : 'day.nightAsleep', { span: formatSpan(night.asleepMs) })}
               </Text>
             </Pressable>
             <Pressable
@@ -175,7 +177,7 @@ function NightRow({ night, day, now }: { night: Night; day: number; now: number 
                     <Text className="text-ink-muted text-xs">{formatHoursMinutes(w.end - w.start)}</Text>
                   </View>
                 ))}
-                <Text className="text-ink-faint text-xs mt-2.5">{t('day.longest', { span: formatHoursMinutes(night.longestMs) })}</Text>
+                <Text className="text-ink-faint text-xs mt-2.5">{t('day.longest', { span: formatSpan(night.longestMs) })}</Text>
               </View>
             ) : null}
           </Pressable>
