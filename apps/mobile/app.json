@@ -2,7 +2,7 @@
   "expo": {
     "name": "Subby",
     "slug": "subby",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "subby",
     "icon": "./assets/icon.png",
@@ -15,7 +15,8 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "baby.subby.app",
-      "appleTeamId": "L33LRKM2NX"
+      "appleTeamId": "L33LRKM2NX",
+      "buildNumber": "1"
     },
     "android": {
       "adaptiveIcon": {
@@ -29,7 +30,7 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE"
       ],
-      "versionCode": 16
+      "versionCode": 17
     },
     "web": {
       "bundler": "metro"
