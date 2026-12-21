@@ -175,6 +175,17 @@ describe('automatic backups', () => {
     expect(auto.findAutoBackup()).toMatchObject({ encrypted: false, at: NOW });
   });
 
+  it('read a restored file time Android set in seconds, and show no date for one that makes no sense', () => {
+    const secs = Math.floor((NOW - 86_400_000) / 1000);
+    phone.files.set(`${DIR}subby-auto.subby`, { bytes: new Uint8Array([1]), at: secs });
+    expect(auto.findAutoBackup()?.at).toBe(secs * 1000);
+    expect(auto.fileTimeMs(NOW, NOW)).toBe(NOW);
+    expect(auto.fileTimeMs(NOW + 2 * 86_400_000, NOW)).toBeNull();
+    expect(auto.fileTimeMs(Date.UTC(2020, 0, 1), NOW)).toBeNull();
+    expect(auto.fileTimeMs(0, NOW)).toBeNull();
+    expect(auto.fileTimeMs(null, NOW)).toBeNull();
+  });
+
   it('remove the files and the key when turned off', async () => {
     await seed();
     await auto.setUpAutoBackup('correct horse');

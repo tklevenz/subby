@@ -168,11 +168,24 @@ export type FoundBackup = { file: File; at: number | null; encrypted: boolean };
  * An automatic backup on this phone: the phone's own backup brought it back to a fresh install (or the app's data
  * was lost). The newest first: current, then the one before, then one kept aside.
  */
+/**
+ * A restored file's time in ms, or null. Android's restore from Google's backup sets a file's time in seconds where
+ * milliseconds belong (seen 2026-12-21: "made on Wed, Jan 21, 1970"), so a time inside 1970 is taken as seconds; one
+ * that's still not a plausible backup time (before 2025, or in the future) shows no date.
+ */
+export function fileTimeMs(t: number | null | undefined, now = Date.now()): number | null {
+  if (!t || t <= 0) return null;
+  const ms = t < 365 * DAY_MS ? t * 1000 : t;
+  return ms >= EARLIEST_BACKUP_MS && ms <= now + DAY_MS ? ms : null;
+}
+
+const EARLIEST_BACKUP_MS = Date.UTC(2025, 0, 1);
+
 export function findAutoBackup(): FoundBackup | null {
   for (const slot of ['current', 'prev', 'older'] as const) {
     for (const ext of EXTS) {
       const file = fileOf(slot, ext);
-      if (file.exists) return { file, at: file.modificationTime ?? null, encrypted: ext === 'subby' };
+      if (file.exists) return { file, at: fileTimeMs(file.modificationTime), encrypted: ext === 'subby' };
     }
   }
   return null;
