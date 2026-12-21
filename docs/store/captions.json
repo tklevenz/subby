@@ -1,0 +1,59 @@
+{
+  "_note": "Screenshot captions per store language (LAUNCH.md R2/R3). Screens in order: home, history, schedule, trends, sync, growth. Built by docs/store/shots/compose.mjs.",
+  "en": [
+    "Feeds, sleep and diapers in two taps",
+    "Every day and night at a glance",
+    "Know when the next nap is due",
+    "Patterns over the weeks",
+    "Share with your family, encrypted end to end",
+    "Growth on the WHO curves"
+  ],
+  "de": [
+    "Stillen, Schlaf und Windeln mit zwei Taps",
+    "Jeder Tag und jede Nacht auf einen Blick",
+    "Wissen, wann das nächste Schläfchen kommt",
+    "Muster über die Wochen",
+    "Mit der Familie teilen, Ende-zu-Ende-verschlüsselt",
+    "Wachstum auf den WHO-Kurven"
+  ],
+  "es": [
+    "Tomas, sueño y pañales en dos toques",
+    "Cada día y cada noche de un vistazo",
+    "Sabe cuándo toca la próxima siesta",
+    "Patrones a lo largo de las semanas",
+    "Comparte con tu familia, con cifrado de extremo a extremo",
+    "Crecimiento en las curvas de la OMS"
+  ],
+  "fr": [
+    "Tétées, sommeil et couches en deux touches",
+    "Chaque jour et chaque nuit en un coup d’œil",
+    "Sachez quand vient la prochaine sieste",
+    "Les tendances au fil des semaines",
+    "Partagez avec votre famille, chiffré de bout en bout",
+    "La croissance sur les courbes de l’OMS"
+  ],
+  "nl": [
+    "Voeding, slaap en luiers in twee tikken",
+    "Elke dag en nacht in één oogopslag",
+    "Weet wanneer het volgende dutje komt",
+    "Patronen over de weken",
+    "Deel met je gezin, end-to-end versleuteld",
+    "Groei op de WHO-curves"
+  ],
+  "it": [
+    "Poppate, nanna e pannolini in due tocchi",
+    "Ogni giorno e ogni notte a colpo d’occhio",
+    "Sai quando arriva il prossimo pisolino",
+    "L’andamento nelle settimane",
+    "Condividi con la famiglia, con crittografia end-to-end",
+    "La crescita sulle curve dell’OMS"
+  ],
+  "pt-BR": [
+    "Mamadas, sono e fraldas em dois toques",
+    "Cada dia e cada noite em um olhar",
+    "Saiba quando vem a próxima soneca",
+    "Padrões ao longo das semanas",
+    "Compartilhe com a família, com criptografia de ponta a ponta",
+    "Crescimento nas curvas da OMS"
+  ]
+}
