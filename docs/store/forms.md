@@ -69,6 +69,9 @@ All "None"/"No", except "Unrestricted web access": No; "In-app purchases": Yes. 
 ### Category
 Primary: **Health & Fitness**; secondary: **Lifestyle**. (No Parenting category on the App Store.)
 
+### Availability
+All countries except **China mainland** (decided 2026-12-21): Apple lists an app there only with an ICP filing number, which needs a Chinese entity and host; China also regulates apps with encryption separately; Subby has no Chinese translation, and Play doesn't run there anyway. Hong Kong, Macau and Taiwan are separate storefronts and stay in.
+
 ### Export compliance (`ITSAppUsesNonExemptEncryption`)
 **Open, the user's call.** The app encrypts user data itself with standard, published algorithms (XChaCha20-Poly1305, Ed25519, X25519, ML-KEM, SHA-256, scrypt, SQLCipher; all from open-source libraries, nothing proprietary), on top of HTTPS. Once decided, set `ios.infoPlist.ITSAppUsesNonExemptEncryption` in `app.json` so App Store Connect stops asking on every build.
 
