@@ -4,7 +4,7 @@
 //
 // <raw dir>/<platform>/<lang>/<n>.png are the plain screenshots (n = 1..6, the order of captions.json);
 // platform is "android" or "ios". Output: <out dir>/<platform>/<lang>/<n>.png, framed on navy with the caption,
-// at the size each store wants (Play phone 1080×1920; App Store 6.9" 1320×2868), plus <out dir>/feature-graphic.png
+// at the size each store wants (Play phone 1080×1920; App Store 6.3" 1206×2622, the slot App Store Connect requires since Dec 2026), plus <out dir>/feature-graphic.png
 // (1024×500) and <out dir>/app-store-header-<w>x<h>.png (App Store Connect's custom product page header: no text,
 // the sub in the middle, since the store crops it for portrait). Rendered by headless Chrome, so nothing to install.
 import { execFileSync } from 'node:child_process';
@@ -22,7 +22,7 @@ const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const captions = JSON.parse(readFileSync(join(here, '../captions.json'), 'utf8'));
 const font = readFileSync(join(root, 'apps/mobile/node_modules/@expo-google-fonts/fredoka/600SemiBold/Fredoka_600SemiBold.ttf')).toString('base64');
 const icon = readFileSync(join(root, 'apps/mobile/assets/brand/icon.svg')).toString('base64');
-const SIZES = { android: [1080, 1920], ios: [1320, 2868] };
+const SIZES = { android: [1080, 1920], ios: [1206, 2622] };
 // The status bar is cut off (the emulator shows icons demo mode can't hide); px of the raw screenshot.
 const CROP_TOP = { android: 84, ios: 0 };
 // Shots shown only down to this row of the raw screenshot (px): the iOS Sync screen's fine print carries the sandbox
