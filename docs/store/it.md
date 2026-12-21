@@ -27,49 +27,48 @@ poppate,biberon,neonato,nanna,pisolino,tiralatte,diario,crescita,svezzamento,par
 
 ## Promotional text
 ```text
-Chi ha dato da mangiare al bebè per ultimo, e quando? Subby lo mostra su ogni telefono della famiglia. Bastano due tocchi. Niente account, pubblicità o tracciamento.
+Chi ha dato da mangiare al bebè per ultimo e quando? Tutta la famiglia lo vede sul proprio telefono. Bastano due tocchi, senza account, pubblicità né tracciamento.
 ```
 
 ## Description
 ```text
-Subby è un diario del bebè per genitori stanchi: poppate, biberon, nanna e pannolini in uno o due tocchi, di giorno e di notte. Niente account, niente pubblicità, niente tracciamento. Il tuo diario resta cifrato sul tuo telefono, e solo la tua famiglia può leggerlo.
+Subby è un diario del bebè per genitori stanchi. Segna poppate, biberon, nanna e pannolini in uno o due tocchi, di giorno e di notte. Tutto resta cifrato sul tuo telefono, senza account, pubblicità né tracciamento, così solo la tua famiglia può leggerlo.
 
 REGISTRA IN UN ATTIMO
 • Sonno: un tocco avvia il pisolino, un altro lo ferma
-• Pannolini: bagnato, sporco o entrambi, in due tocchi
-• Pasti: timer per l’allattamento a destra e a sinistra, biberon, pappa
+• Pannolini: bagnato, sporco o entrambi in due tocchi
+• Pasti: timer per l’allattamento a destra e a sinistra, biberon e pappa
 • Estrazione, temperatura, medicine, vasino e attività come pancia in giù e bagnetto
-• Crescita: peso, lunghezza e circonferenza cranica, con i percentili OMS
-• Traguardi e note, raccolti nel profilo del tuo bambino o della tua bambina
+• Crescita: peso, lunghezza e circonferenza cranica con i percentili OMS
+• Traguardi e note nel profilo del tuo bambino o della tua bambina
 
-LA GIORNATA A COLPO D’OCCHIO
+RIEPILOGO DELLA GIORNATA
 • Quanto tempo è passato dall’ultimo pasto, dall’ultima nanna e dall’ultimo cambio
-• Previsioni dei pisolini in base all’età e al ritmo del tuo bebè
-• Una cronologia di ogni giorno, e l’andamento nelle settimane
+• Previsioni dei pisolini in base all’età e al sonno recente del tuo bebè
+• Cronologia giornaliera e andamento settimanale
 • Promemoria per pasti, pannolini, estrazione, medicine e pisolini
-• Un design scuro pensato per il cuore della notte
+• Modalità scura per il cuore della notte
 
 CONDIVIDI CON LA FAMIGLIA
-Con Subby Sync, il tuo partner, i nonni e la tata registrano ognuno sul proprio telefono, e ogni voce compare su quelli degli altri. Ogni voce è cifrata end-to-end prima di lasciare il telefono: il nostro server passa solo dati chiusi che non può leggere.
+Con Subby Sync, il tuo partner, i nonni e la tata registrano ognuno sul proprio telefono e gli aggiornamenti compaiono subito sui telefoni di tutti. Tutto viene cifrato end-to-end prima di lasciare il telefono, quindi il nostro server non può leggere nulla.
 • Un nuovo telefono si unisce scansionando un codice QR
-• Telefoni e tablet allo stesso modo, e un solo acquisto vale per tutti i dispositivi della famiglia
-• Gratis per 14 giorni, poi Subby Family: un acquisto unico per un massimo di 10 dispositivi. Nessun abbonamento.
-• Oppure usa il tuo server di sincronizzazione, gratis
+• Funziona su telefoni e tablet, e un solo acquisto vale per tutti i dispositivi della famiglia
+• Gratis per 14 giorni, poi Subby Family è un acquisto unico per un massimo di 10 dispositivi (senza abbonamento)
+• Oppure usa gratis il tuo server di sincronizzazione
 
-PRIVATO PER SCELTA
-• Niente account, niente email, niente password
-• Niente pubblicità, niente analisi, niente tracciamento
-• Funziona offline
-• Backup automatici nel backup del tuo telefono, cifrati con la tua password
+PRIVATO E OFFLINE
+• Nessun account, email o password
+• Funziona offline, senza pubblicità, analisi né tracciamento
+• Backup automatici cifrati con la tua password e inclusi nel backup di sistema del telefono
 • Esporta in CSV, salva un file di backup o porta la tua cronologia da Baby Buddy
-• Open source: chiunque può verificare come funziona
+• Open source, così chiunque può verificare come funziona
 
 GRATIS E COMPLETO
-Tutte le funzioni e tutti i figli che vuoi, gratis. Paghi solo se vuoi sincronizzare più dispositivi tramite il nostro server.
+Tutte le funzioni e tutti i figli che vuoi sono gratis. Paghi solo se vuoi sincronizzare più dispositivi tramite il nostro server.
 
 INOLTRE
-• Funziona con Home Assistant: dashboard, automazioni, un pulsante accanto al fasciatoio
+• Funziona con Home Assistant per dashboard, automazioni o un pulsante accanto al fasciatoio
 • In italiano, inglese, tedesco, spagnolo, francese, olandese e portoghese
 
-Subby non è un consiglio medico. I percentili di crescita confrontano con gli standard OMS, e le previsioni dei pisolini sono stime dal tuo stesso diario; nessuno dei due è una diagnosi. Parla con il tuo pediatra di tutto ciò che ti preoccupa.
+Subby non è un consiglio medico. I percentili di crescita si basano sugli standard OMS e le previsioni dei pisolini sono stime ricavate dal tuo diario. Nessuno dei due è una diagnosi. Parla con il tuo pediatra di tutto ciò che ti preoccupa.
 ```
