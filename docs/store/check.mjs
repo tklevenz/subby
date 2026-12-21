@@ -19,7 +19,7 @@ const length = (s) => [...s].length; // the stores count characters, not UTF-16 
 const words = (s) => s.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 let failed = false;
 
-for (const file of readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md').sort()) {
+for (const file of readdirSync(dir).filter((f) => f.endsWith('.md') && !['README.md', 'forms.md'].includes(f)).sort()) {
   const text = readFileSync(join(dir, file), 'utf8');
   const fields = {};
   for (const [, name, body] of text.matchAll(/^## (.+)\n```text\n([\s\S]*?)\n```/gm)) fields[name.trim()] = body;
