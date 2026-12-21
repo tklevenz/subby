@@ -22,6 +22,9 @@ const captions = JSON.parse(readFileSync(join(here, '../captions.json'), 'utf8')
 const font = readFileSync(join(root, 'apps/mobile/node_modules/@expo-google-fonts/fredoka/600SemiBold/Fredoka_600SemiBold.ttf')).toString('base64');
 const icon = readFileSync(join(root, 'apps/mobile/assets/brand/icon.svg')).toString('base64');
 const SIZES = { android: [1080, 1920], ios: [1320, 2868] };
+// The status bar is cut off (the emulator shows icons demo mode can't hide); px of the raw screenshot.
+const CROP_TOP = { android: 84, ios: 0 };
+const pngSize = (buf) => [buf.readUInt32BE(16), buf.readUInt32BE(20)];
 const work = mkdtempSync(join(tmpdir(), 'subby-shots-'));
 
 const css = (w, h) => `
@@ -39,14 +42,19 @@ function render(html, w, h, out) {
 function shot(platform, lang, n, caption) {
   const [w, h] = SIZES[platform];
   const raw = join(rawDir, platform, lang, `${n}.png`);
-  const img = readFileSync(raw).toString('base64');
+  const buf = readFileSync(raw);
+  const img = buf.toString('base64');
+  const [iw, ih] = pngSize(buf);
+  const crop = CROP_TOP[platform];
   const top = Math.round(h * 0.155);
   const frameH = h - top - Math.round(h * 0.035);
+  const scale = frameH / (ih - crop);
   const html = `<!doctype html><meta charset="utf-8"><style>${css(w, h)}
     .cap { position: absolute; top: 0; left: ${w * 0.07}px; right: ${w * 0.07}px; height: ${top}px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: ${Math.round(w * 0.066)}px; line-height: 1.15; letter-spacing: -0.01em; }
     .cap b { color: #ffc93c; font-weight: 600; }
     .frame { position: absolute; top: ${top}px; left: 50%; transform: translateX(-50%); height: ${frameH}px; border-radius: ${Math.round(w * 0.05)}px; overflow: hidden; box-shadow: 0 ${w * 0.02}px ${w * 0.06}px rgba(0,0,0,.55); border: ${Math.max(2, Math.round(w * 0.004))}px solid rgba(255,255,255,.12); }
-    .frame img { height: 100%; display: block; }
+    .frame { width: ${Math.round(iw * scale)}px; }
+    .frame img { width: ${Math.round(iw * scale)}px; margin-top: ${-Math.round(crop * scale)}px; display: block; }
   </style><div class="cap"><div>${caption}</div></div><div class="frame"><img src="data:image/png;base64,${img}"></div>`;
   render(html, w, h, join(outDir, platform, lang, `${n}.png`));
 }
