@@ -27,7 +27,7 @@ amamentação,mamadeira,recém-nascido,soneca,ordenha,diário,bebê,crescimento,
 
 ## Promotional text
 ```text
-Quem deu de mamar por último e quando? Toda a família vê direto no celular. Registre em dois toques, sem conta nem anúncios, com criptografia de ponta a ponta.
+Quem deu de mamar por último e quando? Toda a família vê no próprio celular. Registre em dois toques, sem conta nem anúncios, com criptografia de ponta a ponta.
 ```
 
 ## Description
@@ -47,7 +47,7 @@ RESUMO DO DIA
 • Previsão de sonecas com base na idade e no sono recente do seu bebê
 • Linha do tempo diária e tendências ao longo das semanas
 • Lembretes de mamadas, fraldas, extração, remédios e sonecas
-• Modo escuro para a madrugada
+• Um visual escuro pensado para a madrugada
 
 COMPARTILHE COM A FAMÍLIA
 Com o Subby Sync, seu parceiro ou parceira, os avós e a babá registram cada um no próprio celular, e as atualizações aparecem na hora no celular de todo mundo. Tudo é criptografado de ponta a ponta antes de sair do celular, então nosso servidor não consegue ler nada.

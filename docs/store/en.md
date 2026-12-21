@@ -27,12 +27,12 @@ breastfeeding,nursing,newborn,nap,pumping,bottle,infant,timer,growth,share,partn
 
 ## Promotional text
 ```text
-Who fed the baby last, and when? Everyone in the family sees it on their phone. Log in two taps with no account, no ads, and end-to-end encryption.
+Who fed the baby last, and when? Everyone in the family sees it on their phone. Two taps to log, with no account, no ads, and end-to-end encryption.
 ```
 
 ## Description
 ```text
-Subby is a baby tracker for tired parents. Log feeds, sleep, and diapers in one or two taps, day or night. Everything stays encrypted on your phone with no account, no ads, and no tracking, so only your family can read it.
+Subby is a baby tracker for tired parents. Log feeds, sleep, and diapers in one or two taps, day or night. No account, no ads, no tracking. Your log stays encrypted on your phone, and only your family can read it.
 
 FAST LOGGING
 • Sleep: tap once to start a nap, tap again to stop it
@@ -47,7 +47,7 @@ DAILY OVERVIEW
 • Nap predictions based on your baby’s age and recent sleep
 • Daily timeline and weekly trends
 • Reminders for feeds, diapers, pumping, medication, and naps
-• Dark mode for the middle of the night
+• A dark design made for the middle of the night
 
 SHARE WITH YOUR FAMILY
 With Subby Sync, your partner, grandparents, and nanny each log on their own phone, and updates show up for everyone. Everything is end-to-end encrypted before it leaves your device, so our server can’t read any of it.

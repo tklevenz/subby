@@ -32,7 +32,7 @@ Chi ha dato da mangiare al bebè per ultimo e quando? Tutta la famiglia lo vede 
 
 ## Description
 ```text
-Subby è un diario del bebè per genitori stanchi. Segna poppate, biberon, nanna e pannolini in uno o due tocchi, di giorno e di notte. Tutto resta cifrato sul tuo telefono, senza account, pubblicità né tracciamento, così solo la tua famiglia può leggerlo.
+Subby è un diario del bebè per genitori stanchi. Segna poppate, biberon, nanna e pannolini in uno o due tocchi, di giorno e di notte. Niente account, pubblicità né tracciamento. Il diario resta cifrato sul tuo telefono e solo la tua famiglia può leggerlo.
 
 REGISTRA IN UN ATTIMO
 • Sonno: un tocco avvia il pisolino, un altro lo ferma
@@ -47,10 +47,10 @@ RIEPILOGO DELLA GIORNATA
 • Previsioni dei pisolini in base all’età e al sonno recente del tuo bebè
 • Cronologia giornaliera e andamento settimanale
 • Promemoria per pasti, pannolini, estrazione, medicine e pisolini
-• Modalità scura per il cuore della notte
+• Un design scuro pensato per il cuore della notte
 
 CONDIVIDI CON LA FAMIGLIA
-Con Subby Sync, il tuo partner, i nonni e la tata registrano ognuno sul proprio telefono e gli aggiornamenti compaiono subito sui telefoni di tutti. Tutto viene cifrato end-to-end prima di lasciare il telefono, quindi il nostro server non può leggere nulla.
+Con Subby Sync, il tuo partner, i nonni e la tata registrano ognuno sul proprio telefono e gli aggiornamenti compaiono sui telefoni di tutti. Tutto viene cifrato end-to-end prima di lasciare il telefono, quindi il nostro server non può leggere nulla.
 • Un nuovo telefono si unisce scansionando un codice QR
 • Funziona su telefoni e tablet, e un solo acquisto vale per tutti i dispositivi della famiglia
 • Gratis per 14 giorni, poi Subby Family è un acquisto unico per un massimo di 10 dispositivi (senza abbonamento)

@@ -47,7 +47,7 @@ APERÇU DE LA JOURNÉE
 • Prévisions de sieste selon l’âge et le sommeil récent de votre bébé
 • Chronologie quotidienne et tendances semaine après semaine
 • Rappels pour les repas, les couches, le tirage, les médicaments et les siestes
-• Mode sombre pour le milieu de la nuit
+• Un design sombre pensé pour le milieu de la nuit
 
 PARTAGER AVEC LA FAMILLE
 Avec Subby Sync, votre partenaire, les grands-parents et la nounou notent chacun sur leur propre téléphone, et chaque ajout apparaît aussitôt sur les autres. Tout est chiffré de bout en bout avant de quitter votre téléphone, si bien que notre serveur ne peut rien lire.

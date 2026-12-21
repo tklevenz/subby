@@ -27,12 +27,12 @@ borstvoeding,babylogboek,dagboek,fles,kolven,pasgeboren,dutje,slaapschema,groei,
 
 ## Promotional text
 ```text
-Wie gaf de baby het laatst te eten en wanneer? Iedereen in het gezin ziet het op zijn telefoon. Bijhouden in twee tikken, zonder account of reclame en versleuteld.
+Wie gaf de baby het laatst te eten en wanneer? Het hele gezin ziet het op de eigen telefoon. Bijhouden in twee tikken, end-to-end versleuteld, zonder account.
 ```
 
 ## Description
 ```text
-Subby is een babytracker voor vermoeide ouders. Houd borstvoeding, fles, slaap en luiers overdag en ’s nachts bij in een of twee tikken. Alles blijft versleuteld op je telefoon, zonder account, reclame of tracking, zodat alleen je gezin het kan lezen.
+Subby is een babytracker voor vermoeide ouders. Houd borstvoeding, fles, slaap en luiers overdag en ’s nachts bij in een of twee tikken. Geen account, geen reclame, geen tracking. Alles blijft versleuteld op je telefoon, en alleen je gezin kan het lezen.
 
 SNEL BIJHOUDEN
 • Slaap: één tik start een dutje, nog een tik stopt het
@@ -47,10 +47,10 @@ DAGOVERZICHT
 • Slaapvoorspellingen op basis van de leeftijd en recente dutjes van je baby
 • Dagelijkse tijdlijn en trends over meerdere weken
 • Herinneringen voor voedingen, luiers, kolven, medicijnen en dutjes
-• Donkere modus voor midden in de nacht
+• Een donker ontwerp, gemaakt voor midden in de nacht
 
 DELEN MET HET GEZIN
-Met Subby Sync loggen je partner, de opa’s en oma’s en de oppas elk op hun eigen telefoon, en nieuwe gegevens verschijnen direct op de andere telefoons. Alles wordt end-to-end versleuteld voordat het je telefoon verlaat, zodat onze server er niets van kan lezen.
+Met Subby Sync loggen je partner, de opa’s en oma’s en de oppas elk op hun eigen telefoon, en nieuwe gegevens verschijnen op de andere telefoons. Alles wordt end-to-end versleuteld voordat het je telefoon verlaat, zodat onze server er niets van kan lezen.
 • Een nieuwe telefoon doet mee door een QR-code te scannen
 • Werkt op telefoons en tablets, en één aankoop geldt voor alle apparaten in het gezin
 • 14 dagen gratis; daarna is Subby Family een eenmalige aankoop voor maximaal 10 apparaten (geen abonnement)

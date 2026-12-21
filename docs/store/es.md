@@ -27,12 +27,12 @@ lactancia,materna,biberón,recién,nacido,siesta,extractor,diario,bebé,crecimie
 
 ## Promotional text
 ```text
-¿Quién le dio de comer al bebé por última vez y cuándo? Toda la familia lo ve al instante en su teléfono. Registra en dos toques, sin cuenta ni anuncios y todo cifrado.
+¿Quién le dio de comer al bebé por última vez y cuándo? Toda la familia lo ve en su teléfono. Registra en dos toques, sin cuenta ni anuncios y todo cifrado.
 ```
 
 ## Description
 ```text
-Subby es un registro de bebé para padres y madres cansados. Anota tomas de pecho, biberones, sueño y pañales en uno o dos toques, de día o de noche. Todo se guarda cifrado en tu teléfono, sin cuenta, anuncios ni rastreo, para que solo tu familia pueda leerlo.
+Subby es un registro de bebé para padres y madres cansados. Anota tomas de pecho, biberones, sueño y pañales en uno o dos toques, de día o de noche. Sin cuenta, sin anuncios, sin rastreo. Tu registro se guarda cifrado en tu teléfono y solo tu familia puede leerlo.
 
 REGISTRA EN SEGUNDOS
 • Sueño: un toque empieza la siesta, otro la termina
@@ -47,10 +47,10 @@ RESUMEN DEL DÍA
 • Predicción de siestas según la edad y el sueño reciente de tu bebé
 • Línea de tiempo diaria y tendencias por semana
 • Recordatorios de tomas, pañales, extracción, medicamentos y siestas
-• Modo oscuro para mitad de la noche
+• Un diseño oscuro pensado para mitad de la noche
 
 COMPARTE CON LA FAMILIA
-Con Subby Sync, tu pareja, los abuelos y la niñera registran cada uno en su propio teléfono y todos ven los cambios al instante. Todo se cifra de extremo a extremo antes de salir del teléfono, así que nuestro servidor no puede leer nada.
+Con Subby Sync, tu pareja, los abuelos y la niñera registran cada uno en su propio teléfono y todos ven los cambios en su teléfono. Todo se cifra de extremo a extremo antes de salir del teléfono, así que nuestro servidor no puede leer nada.
 • Un teléfono nuevo se une escaneando un código QR
 • Funciona en teléfonos y tabletas, y una sola compra cubre todos los dispositivos de la familia
 • Gratis durante 14 días; después, Subby Family es un pago único que cubre hasta 10 dispositivos (sin suscripción)

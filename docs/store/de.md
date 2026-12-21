@@ -27,12 +27,12 @@ stilltagebuch,babytagebuch,fläschchen,abpumpen,neugeborenes,nickerchen,beikost,
 
 ## Promotional text
 ```text
-Wer hat zuletzt gefüttert und wann? Alle in der Familie sehen es auf ihrem Handy. In zwei Taps eingetragen, ohne Konto oder Werbung und Ende-zu-Ende-verschlüsselt.
+Wer hat zuletzt gefüttert und wann? Alle in der Familie sehen es auf ihrem Handy. In zwei Taps eingetragen, Ende-zu-Ende-verschlüsselt, ohne Konto und ohne Werbung.
 ```
 
 ## Description
 ```text
-Subby ist ein Baby-Tracker für müde Eltern. Trag Stillen, Fläschchen, Schlaf und Windeln tags wie nachts mit ein oder zwei Taps ein. Dein Babytagebuch bleibt verschlüsselt auf deinem Handy, ohne Konto, Werbung oder Tracking, sodass nur deine Familie es lesen kann.
+Subby ist ein Baby-Tracker für müde Eltern. Trag Stillen, Fläschchen, Schlaf und Windeln tags wie nachts mit ein oder zwei Taps ein. Ohne Konto, ohne Werbung, ohne Tracking. Dein Babytagebuch bleibt verschlüsselt auf deinem Handy, und nur deine Familie kann es lesen.
 
 SCHNELL EINGETRAGEN
 • Schlaf: ein Tap startet das Nickerchen, ein zweiter beendet es
@@ -47,10 +47,10 @@ TAGESÜBERSICHT
 • Schlafprognosen anhand von Alter und bisherigem Schlaf deines Babys
 • Tages-Zeitleiste und Trends über mehrere Wochen
 • Erinnerungen an Mahlzeiten, Windeln, Abpumpen, Medikamente und Nickerchen
-• Dunkelmodus für die Nacht
+• Ein dunkles Design für die Nacht
 
 MIT DER FAMILIE TEILEN
-Mit Subby Sync tragen dein Partner oder deine Partnerin, die Großeltern und die Tagesmutter auf ihrem eigenen Handy ein, und alle sehen neue Einträge sofort. Alles wird Ende-zu-Ende-verschlüsselt, bevor es dein Handy verlässt, sodass unser Server nichts davon lesen kann.
+Mit Subby Sync tragen dein Partner oder deine Partnerin, die Großeltern und die Tagesmutter auf ihrem eigenen Handy ein, und neue Einträge erscheinen bei allen. Alles wird Ende-zu-Ende-verschlüsselt, bevor es dein Handy verlässt, sodass unser Server nichts davon lesen kann.
 • Ein neues Handy kommt per QR-Code dazu
 • Läuft auf Handys und Tablets, und ein Kauf gilt für alle Geräte der Familie
 • 14 Tage kostenlos, danach ist Subby Family ein einmaliger Kauf für bis zu 10 Geräte (kein Abo)
