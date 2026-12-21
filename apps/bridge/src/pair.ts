@@ -33,10 +33,12 @@ export async function pair(store: Store, invite: string, showCode: (code: string
   });
   showCode(pairingCode(fromBase64(qr.p), sign, secret));
 
+  // Invites expire after 10 minutes; a server that never says so doesn't keep the pairing page waiting.
+  const until = Date.now() + 15 * 60_000;
   for (;;) {
     const { status } = await call<InviteResponse>(qr.s, 'POST', `/v1/invites/${qr.i}/status`, { claimKey });
     if (status === 'approved') break;
-    if (status === 'expired') throw new Error('The invite expired before it was approved');
+    if (status === 'expired' || Date.now() > until) throw new Error('The invite expired before it was approved');
     await sleep(pollMs);
   }
 
@@ -53,7 +55,7 @@ export async function pair(store: Store, invite: string, showCode: (code: string
   for (let attempt = 0; !keys[state.epoch]; attempt++) {
     if (attempt === 10) throw new Error("The app didn't hand over the family key. Open Subby there and pair again");
     if (attempt) await sleep(pollMs);
-    for (const k of (await session.keys()).keys) keys[k.epoch] = toBase64(openFamilyKey(identity, state, k.epoch, fromBase64(k.sealed)));
+    for (const k of (await session.keys()).keys) keys[k.epoch] ??= toBase64(openFamilyKey(identity, state, k.epoch, fromBase64(k.sealed)));
   }
 
   store.save([{ id: deviceId, kind: 'device', updatedAt: Date.now(), deviceId, deleted: false, pending: true, own: true, body: { name: DEVICE_NAME } }], {

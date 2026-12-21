@@ -40,12 +40,24 @@ async function retry<T>(attempt: () => Promise<T>): Promise<T> {
   }
 }
 
+/** What a stop does: as the container's first process, a signal without a handler would do nothing at all. */
+let cleanup = () => Promise.resolve();
+let stopping = false;
+function stop() {
+  if (stopping) return;
+  stopping = true;
+  void cleanup().finally(() => process.exit(0));
+}
+
 async function runBridge() {
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
   const { mqtt, language } = await retry(readConfig);
   for (const [locale, catalog] of Object.entries(TRANSLATIONS)) registerCatalog(locale as Locale, catalog);
   setLocale(pickLocale([language]));
 
   const store = openStore();
+  cleanup = async () => store.close();
   let sync: Sync | null = null;
   if (isApp) new PairingPage(store, () => sync?.status ?? 'ok').listen();
   if (!store.family) console.log(isApp ? 'Not paired yet. Open the web UI.' : 'Not paired yet. Run the `pair` command (see the README).');
@@ -62,19 +74,16 @@ async function runBridge() {
     running.request();
   };
   ha = await retry(() => HomeAssistant.connect(mqtt, store, onChange));
+  const connected = ha;
+  cleanup = async () => {
+    running.stop();
+    await connected.close().finally(() => store.close());
+  };
+  // What's here already, without waiting for the sync server.
+  publish();
   running.start();
   setInterval(publish, 60_000);
   console.log('Running.');
-
-  const stop = () => {
-    running.stop();
-    void ha!.close().finally(() => {
-      store.close();
-      process.exit(0);
-    });
-  };
-  process.on('SIGTERM', stop);
-  process.on('SIGINT', stop);
 }
 
 const command = process.argv[2];

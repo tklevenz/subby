@@ -21,11 +21,11 @@ export async function readConfig(): Promise<Config> {
   const discoveryPrefix = env.DISCOVERY_PREFIX ?? 'homeassistant';
   if (!SUPERVISOR) {
     if (!env.MQTT_URL) throw new Error('MQTT_URL is missing (for example mqtt://homeassistant.local:1883)');
-    return { mqtt: { url: env.MQTT_URL, username: env.MQTT_USERNAME, password: env.MQTT_PASSWORD, discoveryPrefix }, language: env.SUBBY_LANGUAGE ?? 'en' };
+    return { mqtt: { url: env.MQTT_URL, username: env.MQTT_USERNAME || undefined, password: env.MQTT_PASSWORD || undefined, discoveryPrefix }, language: env.SUBBY_LANGUAGE ?? 'en' };
   }
   const options = JSON.parse(readFileSync(join(DATA_DIR, 'options.json'), 'utf8')) as Options;
   const mqtt = options.mqtt_url
-    ? { url: options.mqtt_url, username: options.mqtt_username, password: options.mqtt_password }
+    ? { url: options.mqtt_url, username: options.mqtt_username || undefined, password: options.mqtt_password || undefined }
     : brokerOf(await mqttService(SUPERVISOR));
   return { mqtt: { ...mqtt, discoveryPrefix }, language: options.language ?? 'en' };
 }
@@ -35,7 +35,7 @@ export const brokerOf = ({ host, port, ssl, username, password }: MqttService) =
 /** The broker Home Assistant knows about (the Mosquitto app). `fetch` can't use a socket. */
 function mqttService(socketPath: string): Promise<MqttService> {
   return new Promise((resolve, reject) => {
-    const req = request({ socketPath, path: '/services/mqtt' }, (res) => {
+    const req = request({ socketPath, path: '/services/mqtt', timeout: 10_000 }, (res) => {
       text(res)
         .then((body) => {
           if (res.statusCode !== 200) throw new Error('Home Assistant has no MQTT broker. Install the Mosquitto broker app, or set mqtt_url in the configuration');
@@ -43,6 +43,7 @@ function mqttService(socketPath: string): Promise<MqttService> {
         })
         .then(resolve, reject);
     });
+    req.on('timeout', () => req.destroy(new Error("Home Assistant's Supervisor didn't answer")));
     req.on('error', reject).end();
   });
 }

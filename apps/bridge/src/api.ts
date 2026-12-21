@@ -22,14 +22,17 @@ export async function call<T>(server: string, method: string, path: string, body
       signal: AbortSignal.timeout(120_000),
     });
     text = await res.text();
-  } catch {
-    throw new HttpError(0, `Can't reach ${server}`);
+  } catch (e) {
+    // `fetch failed` alone doesn't say whether it was the name, the certificate or a timeout.
+    const cause = e instanceof Error ? ((e.cause as Error | undefined)?.message ?? e.message) : String(e);
+    throw new HttpError(0, `Can't reach ${server}: ${cause}`);
   }
   let json: { message?: string } = {};
   try {
-    json = JSON.parse(text) as { message?: string };
+    if (text) json = JSON.parse(text) as { message?: string };
   } catch {
-    // Not JSON (a proxy's error page): the status says enough.
+    // Not JSON: a proxy's error page (the status says enough), or a captive portal's that says 200.
+    if (res.ok) throw new HttpError(0, `${server} didn't answer like a Subby Sync server`);
   }
   if (!res.ok) throw new HttpError(res.status, json.message ?? res.statusText);
   return json as T;

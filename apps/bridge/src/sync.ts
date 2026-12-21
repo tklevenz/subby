@@ -1,5 +1,4 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { isDeepStrictEqual } from 'node:util';
 import { WebSocket } from 'ws';
 import {
   assertLogContinues,
@@ -16,7 +15,7 @@ import {
   type DeviceLogState,
 } from '@subby/shared/crypto';
 import { LIVE_HEARTBEAT_MS, MAX_CLOCK_AHEAD_MS, compareVersions, openRecord, pageContinues, pushChunks, sealRecord, serverWentBack, settlePush, type LiveMessage, type PullResponse } from '@subby/shared/sync';
-import { validBody } from '@subby/shared/sync/bodies';
+import { sameBody, validBody } from '@subby/shared/sync/bodies';
 import { HttpError, Session } from './api';
 import type { Family, Row, Store } from './store';
 
@@ -172,10 +171,14 @@ export class Sync {
   private async push(state: DeviceLogState): Promise<boolean> {
     // Logged while this clock was far ahead: dated now, or the server refuses the upload.
     const now = Date.now();
-    this.store.save(this.store.pending().filter((r) => r.updatedAt > now + MAX_CLOCK_AHEAD_MS).map((r) => ({ ...r, updatedAt: now })));
+    const ahead = this.store.pending().filter((r) => r.updatedAt > now + MAX_CLOCK_AHEAD_MS);
+    if (ahead.length) this.store.save(ahead.map((r) => ({ ...r, updatedAt: now })));
     const pending = this.store.pending();
+    if (!pending.length) return true;
     const key = fromBase64(this.family.keys[state.epoch]);
     const records = pending.map(({ id, kind, updatedAt, deviceId, deleted, body }) => sealRecord(key, state.epoch, { id, kind, updatedAt, deviceId, deleted }, body));
+    // The rows as they went up (one can be edited again while its push is under way).
+    const sent = new Map(pending.map((r) => [r.id, r]));
     for (const chunk of pushChunks(records)) {
       let res;
       try {
@@ -185,23 +188,31 @@ export class Sync {
         throw e;
       }
       // A stale entry is given up only for a version that really beats it: one that opens and can be genuine. Or for
-      // its own copy under an older key, word for word (given back after a restore, but the server still had it).
+      // its own copy under an older key, word for word (given back after a restore, but the server still had it; A24
+      // in the app's engine): one every phone would take, of the same kind and at least the version pushed.
       const opened = this.open((res.newer ?? []).filter((r) => r.epoch in this.family.keys));
       const usable = new Set(
         opened
           .filter(({ record: r, row }) => {
             if (this.genuine(state, r) && (r.epoch === state.epoch || r.seq > this.family.lastSeq)) return true;
-            const mine = this.store.get(r.id);
-            return mine !== undefined && compareVersions(r, mine) === 0 && isDeepStrictEqual(row.body, mine.body);
+            const mine = sent.get(r.id);
+            return (
+              mine !== undefined &&
+              mine.kind === r.kind &&
+              mine.deleted === r.deleted &&
+              compareVersions(r, mine) >= 0 &&
+              withinEpoch(state, r.epoch, r.seq) &&
+              belowFloors(this.family.floors, r.epoch, r.seq) &&
+              (r.deleted || sameBody(r.kind, mine.body, row.body))
+            );
           })
           .map((o) => o.record),
       );
       const { settled, newer } = settlePush(chunk, res, (r) => usable.has(r));
-      const sent = new Map(chunk.map((r) => [r.id, r.updatedAt]));
       const done = settled.flatMap((id) => {
         const row = this.store.get(id);
         // Edited again meanwhile: still pending.
-        return row && row.updatedAt === sent.get(id) ? [{ ...row, pending: false }] : [];
+        return row && row.updatedAt === sent.get(id)?.updatedAt ? [{ ...row, pending: false }] : [];
       });
       this.store.save([...done, ...this.store.newer(opened.filter((o) => newer.includes(o.record)).map((o) => o.row))]);
     }

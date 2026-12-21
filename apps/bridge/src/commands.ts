@@ -102,7 +102,7 @@ export class Commands {
     const given = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()), v]));
     const payload = LogPayloadSchema.parse(given);
     // A misspelled field would silently log less than was meant ("amount": 120 → a bottle without an amount).
-    const unknown = Object.keys(given).filter((k) => !(k in payload) || (k !== 'type' && HIDDEN_FIELDS.includes(k)));
+    const unknown = Object.keys(given).filter((k) => !Object.hasOwn(payload, k) || (k !== 'type' && HIDDEN_FIELDS.includes(k)));
     if (unknown.length) throw new Error(`Unknown fields for ${payload.type}: ${unknown.join(', ')}`);
     if (!isCompletePayload(payload) || isEmptySolids(payload)) throw new Error(`Incomplete ${payload.type}`);
 
@@ -121,9 +121,12 @@ export class Commands {
 
   private childId(child: unknown): string {
     const children = this.store.children();
-    if (child === undefined && children.length === 1) return children[0].id;
+    if (child === undefined) {
+      if (children.length === 1) return children[0].id;
+      throw new Error(children.length ? 'Several children: say which one' : 'No children yet');
+    }
     const found = children.filter((c) => c.id === child || `subby_${c.id}` === child || sameName(c.name, String(child)));
-    if (found.length !== 1) throw new Error(child === undefined ? 'Several children: say which one' : `No (single) child "${String(child)}"`);
+    if (found.length !== 1) throw new Error(`No (single) child "${String(child)}"`);
     return found[0].id;
   }
 
@@ -146,7 +149,8 @@ export class Commands {
 }
 
 function toTime(value: unknown): number {
-  const ms = new Date(value as string | number).getTime();
-  if (Number.isNaN(ms)) throw new Error(`Not a time: ${String(value)}`);
+  // Only a date or epoch ms: `new Date(true)` would be 1970.
+  const ms = typeof value === 'string' || typeof value === 'number' ? new Date(value).getTime() : NaN;
+  if (!Number.isFinite(ms)) throw new Error(`Not a time: ${String(value)}`);
   return ms;
 }

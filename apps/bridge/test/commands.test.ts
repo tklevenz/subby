@@ -120,6 +120,9 @@ describe('the log action', () => {
     const now = Date.now();
     expect(() => log({ type: 'feed', method: 'bottle', amount: 120 })).toThrow('Unknown fields for feed: amount');
     expect(() => log({ type: 'note', text: 'x', photo_uri: 'a.jpg' })).toThrow('Unknown fields');
+    expect(() => log({ type: 'note', text: 'x', to_string: 'x' })).toThrow('Unknown fields for note: toString');
+    expect(() => log({ type: 'diaper', condition: 'wet', start: true })).toThrow('Not a time');
+    expect(() => log({ type: 'diaper', condition: 'wet', start: [2026] })).toThrow('Not a time');
     expect(() => log({ type: 'diaper', condition: 'sparkly' })).toThrow();
     expect(() => log({ type: 'growth' })).toThrow('Incomplete');
     expect(() => log({ type: 'feed', method: 'solids' })).toThrow('Incomplete');
@@ -138,6 +141,8 @@ describe('the log action', () => {
   it('needs to know which child when there are several', () => {
     const max = uuidv7();
     store.save([child(max, 'Max')]);
+    expect(() => log({ type: 'diaper', condition: 'wet' })).toThrow('which one');
+    store.save([child(uuidv7(), 'Undefined')]);
     expect(() => log({ type: 'diaper', condition: 'wet' })).toThrow('which one');
     expect(() => log({ child: 'Lea', type: 'diaper', condition: 'wet' })).toThrow('Lea');
     log({ child: `subby_${max}`, type: 'diaper', condition: 'wet' });

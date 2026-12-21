@@ -36,7 +36,12 @@ export class HomeAssistant {
       ha.onChange();
     });
     // At most once (QoS 0): a command delivered twice would log twice.
-    await client.subscribeAsync([LOG_TOPIC, commandTopic('+', '+')], { qos: 0 });
+    try {
+      await client.subscribeAsync([LOG_TOPIC, commandTopic('+', '+')], { qos: 0 });
+    } catch (e) {
+      await client.endAsync(true); // or every retry leaves a connection open
+      throw e;
+    }
     return ha;
   }
 

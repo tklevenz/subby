@@ -72,6 +72,8 @@ export class Store {
 
   /** Writes rows and the family's progress in one transaction, so a crash never loses a page it counted as pulled. */
   save(rows: Row[], family: Partial<Family> = {}) {
+    // Nothing to write (most sync runs): no transaction, so an SD card isn't written every few minutes.
+    if (!rows.length && !Object.keys(family).length) return;
     const next = { ...this.family, ...family } as Family;
     this.db.exec('begin immediate');
     try {

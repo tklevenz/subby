@@ -7,6 +7,8 @@ import type { Status } from './sync';
 
 /** Home Assistant's proxy (ingress) has checked who is asking; nobody else may. */
 const INGRESS = '172.30.32.2';
+/** An invite is a few hundred characters. */
+const MAX_BODY = 10_000;
 
 /** The page in Home Assistant that pairs the bridge: paste the code from the app, compare the 6 digits. */
 export class PairingPage {
@@ -29,7 +31,11 @@ export class PairingPage {
 
   private async handle(req: IncomingMessage, allowed: string) {
     if (req.socket.remoteAddress !== allowed) return { status: 403, html: '' };
-    if (req.method === 'POST' && !this.pairing && !this.store.family) this.start(new URLSearchParams(await text(req)).get('invite') ?? '');
+    if (req.method === 'POST' && !this.pairing && !this.store.family) {
+      const body = await text(req);
+      if (body.length > MAX_BODY) return { status: 413, html: '' };
+      this.start(new URLSearchParams(body).get('invite') ?? '');
+    }
     return { status: 200, html: this.html() };
   }
 

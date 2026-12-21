@@ -30,7 +30,7 @@ script:
         variables:
           common: >-
             {{ dict(
-              child=(device_attr(child, 'identifiers') | list | first | last) if child | default('') else '',
+              child=((device_attr(child, 'identifiers') or [[child, child]]) | list | first | last) if child | default('') else '',
               start=(as_timestamp(start) * 1000) | int if start | default('') else '',
               end=(as_timestamp(end) * 1000) | int if end | default('') else '',
               notes=notes | default('')) }}
@@ -174,7 +174,8 @@ script:
           topic: subby/log
           payload: >-
             {{ dict(common, type='medication', name=name, dose=dose | default(''), unit=unit | default(''),
-              next_dose_interval_min=(timedelta(**next_dose).total_seconds() / 60) | int if next_dose | default('') else '') | to_json }}
+              next_dose_interval_min=((timedelta(**next_dose) if next_dose is mapping else as_timedelta(next_dose | string)).total_seconds() // 60) | int or ''
+                if next_dose | default('') else '') | to_json }}
 
   subby_log_temperature:
     alias: "Subby: log temperature"
