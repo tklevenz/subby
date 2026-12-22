@@ -80,22 +80,41 @@ All countries except:
 ### App Review Information
 - Sign-in required: **No** (there are no accounts).
 - Contact: the user's name, phone and `support@subby.baby`.
-- Notes:
+- Notes (also the reply to App Review's "Guideline 2.1 – Information Needed" of 2026-12-22, which asked for points 2–7 below in the reply *and* in this field, plus a screen recording on a physical device):
 
 ```
-Subby is a baby tracker (feeds, diapers, sleep, growth, medicine). It works fully on one device with no account: open it, add a child, and log from the Home tiles. Nothing leaves the device unless sync is set up.
+SCREEN RECORDING
+Attached to our reply of 22 Dec 2026: an iPhone SE with the latest iOS, from launch through logging, history, trends, sync setup, the trial, buying Subby Family and "Restore a purchase".
 
-Sync (optional) shares the log between a family's devices, end-to-end encrypted, through our server sync.subby.baby. It's free for 14 days, then a one-time in-app purchase per family ("Subby Family", sync_family). To try it:
-1. On device A: Settings → Sync between devices → Set up sync. The Sync screen shows the trial and the Subby Family purchase.
-2. On device A: Add a device → "Send the code instead", and copy the message.
-3. On device B: on the first screen choose "Join a family" (or Settings → Sync between devices → Join with a code from that device), paste the code, and compare the 6-digit codes on both devices.
-Entries logged on one device then appear on the other within seconds.
+1. ACCOUNTS AND USER CONTENT
+There are no accounts: no registration, login or password, so there is nothing to delete. Without sync, nothing leaves the device. With sync, turning sync off on a family's last device deletes the family's data from our server.
+Content is private to one family: entries, notes and photos are shared only between the family's own devices, which join by an invitation code shown on another family device and confirmed with matching 6-digit codes on both. Everything is end-to-end encrypted. There is no public content and no contact with other users, so there is nothing to report or block.
 
-With a single device you can still see everything up to step 2, and buy Subby Family on the Sync screen; "Restore a purchase" is on the same screen.
+2. PURPOSE AND AUDIENCE
+Subby is for parents and caregivers of babies and young children. It answers when the baby last ate, slept and had a diaper change, and what comes next. Logging takes one or two taps (one tap starts a nap). It also logs pumping, solids, growth, medicine, temperature and notes, shows the day's history, trends, WHO growth percentiles and a sleep schedule, and sets reminders. Parents who share the care can see the same log on each of their devices.
 
-Camera access is only used to scan the QR code of another family device. Notifications are for reminders the parent sets and for alerts from other family devices.
+3. HOW TO USE IT
+No login or sample files are needed.
+- Open the app, enter a baby's name and birth date, tap Continue. Home shows tiles: tap Sleep to start a nap (tap again to end it), Feed for a feed sheet, Diaper and pick a type. History, Trends and Settings are the tabs at the bottom.
+- Sync (optional), with two devices: on device A, Settings → Sync between devices → Set up sync. Then Add a device → "Send the code instead" and copy the message. On device B, choose "Join a family" on the first screen (or Settings → Sync between devices → Join with a code from that device), paste the code, and confirm that both devices show the same 6-digit code. Entries logged on one device then appear on the other within seconds.
+- With one device, the Sync screen still shows the trial, the Subby Family purchase and "Restore a purchase".
+- Camera access is only used to scan the QR code of another family device. Notifications are for reminders the parent sets and for alerts from other family devices.
 
-Subby gives no medical advice; sleep predictions and growth percentiles say so where they appear.
+4. EXTERNAL SERVICES
+- Our own sync server, sync.subby.baby (hosted by Hetzner in Germany): relays the family's end-to-end encrypted data between its devices. It cannot read the data.
+- Apple Push Notification service: tells a family's other devices that there is something new.
+- In-App Purchase (StoreKit); our server verifies purchases with Apple's signed transactions and App Store Server Notifications.
+- Optional, chosen by the user: importing from their own Baby Buddy server (open source, self-hosted).
+No analytics, advertising, tracking, login provider or AI service.
+
+5. REGIONS
+The app works the same in every region. It is available in English, German, Spanish, French, Dutch, Italian and Portuguese (Brazil), following the device language, with metric or imperial units and 12- or 24-hour time from the device settings. It is not offered in France for now (pending the French encryption declaration) or in China mainland.
+
+6. REGULATION AND THIRD-PARTY MATERIAL
+Subby is a personal log for parents, not a medical device: it gives no diagnosis or treatment advice and says so where sleep predictions and growth percentiles appear. The growth percentiles use the WHO Child Growth Standards, which are published openly by the World Health Organization. No protected third-party material is included.
+
+7. IN-APP PURCHASE
+One product: "Subby Family" (sync_family), a non-consumable, one-time purchase per family. Everything on one device is free and complete, for any number of children. Sync between devices is free for 14 days; after that, Subby Family keeps up to 10 of the family's devices syncing. No subscription.
 ```
 
 ## What's new in 1.0.0 (Play release notes, max 500 characters)
