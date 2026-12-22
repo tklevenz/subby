@@ -233,7 +233,8 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
   - 2026-12-07: the developer name "Subby" is taken on Google Play by another developer (the new account is `subby.baby`). Look at what they publish: unrelated is fine, a baby, parenting or health app under that name is a naming risk. Search EUIPO/TMview and USPTO in classes 9 and 42 before the listings go public.
   - 2026-12-07: the only "Subby" the user found on Play is "Subby: Subscription Tracker" (`com.slapp.subby`), a subscription tracker: an unrelated category, so no conflict there; both will show up when someone searches "Subby", which our subtitle "Private Baby Tracker" tells apart. The README note is in (`## Trademark`).
   - TMview search, 2026-12-07 ("subby" contains, all offices; 48 results, USPTO included): **EU and Benelux clear**: no live SUBBY mark at EUIPO, BOIP or any EU national office. Nearest: SUBBYX (EUIPO 018992212, also WIPO 1833924; classes 9/42, software for managing subscriptions; registration cancellation pending). **US clear** in 9/42 (the SUBBY'S marks are restaurants). **UK has three**: "Subby Apps" (UK00004429138, registered 2026-10-30, classes 9/42 with a broad spec: software, software applications, SaaS), "SUBBY MATE" (UK00004477107, invoicing and bookkeeping apps, opposition period until 2027-01-27) and SUBBY (Subby-Jobs, 35/37/42, recruitment). Australia: SUBBYKIT filed in 9/42. The rest are food, clothing or dead marks. Decided 2026-12-07 (the user): no trademark filing before launch, and launch in the UK anyway (the listing is "Subby: Private Baby Tracker", a different market from "Subby Apps"; if its owner objects, deal with it then).
-- [ ] **O9 Dogfood run.** Our own family on the production server for two weeks or more, both Pixels (and an iPhone if D6), including a phone removal, a recovery and a restore from backup.
+- [x] **O9 Dogfood run.** Our own family on the production server for two weeks or more, both Pixels (and an iPhone if D6), including a phone removal, a recovery and a restore from backup.
+  - Done 2026-12-22: the family has run on production since 2026-12-03; the removal, a recovery with the 24 words and a restore from an automatic backup were done on test families (Pixel 7, emulator, iPhone SE; decided 2026-12-21: not on the real family), see R6.
 
 ## Legal
 
@@ -267,8 +268,10 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
   - A real release keystore (today release APKs use the debug key), kept safe and backed up, plus Play App Signing.
     - Signing plugin done 2026-11-08: `SUBBY_SIGNING=<upload.properties> npx expo prebuild --clean --platform android`. Left: create the upload key (`keytool -genkeypair -keystore subby-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`), back it up with its passwords, and enrol in Play App Signing on the first upload (`bundleRelease` for an .aab).
   - Prebuild **without** `SUBBY_ALLOW_HTTP`. [D7]
-- [ ] **R2 Google Play listing**: "Subby: Private Baby Tracker", description, screenshots, feature graphic, the data safety form (matches L1), content rating, target audience (parents, not children), the data deletion URL (S5 + website).
-- [ ] **R3 App Store listing** (if D6): the same, plus privacy nutrition labels and review notes (no account; how to test sync).
+- [x] **R2 Google Play listing**: "Subby: Private Baby Tracker", description, screenshots, feature graphic, the data safety form (matches L1), content rating, target audience (parents, not children), the data deletion URL (S5 + website).
+  - Done 2026-12-21: listing in seven languages, graphics, the App content forms (`docs/store/forms.md`); vc18 sent to production review with managed publishing on, France left out (L6).
+- [x] **R3 App Store listing** (if D6): the same, plus privacy nutrition labels and review notes (no account; how to test sync).
+  - Done 2026-12-21: submitted; the 2.1 information request answered 2026-12-22 (below). Waiting for App Review.
   - **Store search (ASO), both stores, in all seven languages.** Most installs come from searching in the store, so write each language's text natively (not translated from English) around what parents there search for: breastfeeding/feeding, diapers, sleep and naps, pumping, nap schedule, sharing with a partner, private, no account (e.g. "Stillen, Windeln, Schlaf", "voeding, luiers, slaap").
     - App Store: only the title, the subtitle (30 characters) and the keyword field (100 characters, comma-separated, no spaces) are searched, separately per language. Don't repeat words already in the title or the subtitle, no plurals of words already there, no competitors' names. The keyword fields of extra localizations count in some storefronts (e.g. English (UK) in the Netherlands), so they're worth filling.
     - Play: the title, the short description (80 characters) and the full description are searched. Put the main words in the short description and early in the full description; no keyword lists (Play's policy forbids them).
@@ -281,7 +284,8 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
 - [x] **R4 Internal / closed testing track.** Play requires a closed test with testers for new personal developer accounts before production. Check what applies to the account.
   - Done 2026-12-21: the organization account isn't subject to it. vc18 went from the internal track straight to production review (managed publishing on; 176 countries and regions, France left out, L6).
   - 2026-11-24: the user's Play developer account predates the closed-test rule (12 testers, 14 days), so production should be open without it. Confirm when creating the first production release (Play Console → Production).
-- [ ] **R5 Version and changelog.** 1.0.0, `versionCode`, and a short "what's new".
+- [x] **R5 Version and changelog.** 1.0.0, `versionCode`, and a short "what's new".
+  - Done: 1.0.0, versionCode 18, iOS build 1; "what's new" in `docs/store/forms.md`.
   - 2026-12-21: 1.0.0, versionCode 17, iOS build 1 (`d148bb5`). "What's new" in seven languages in `docs/store/forms.md`.
   - 2026-12-21: versionCode 18 (`d4d1c20`) for the R6 fix below (vc17 went to the internal track first); iOS stays build 1.
 - [ ] **R0 Before launch, on the production server:** remove `APPLE_ALLOW_SANDBOX=1` from `/opt/subby/.env` and restart (kept on 2026-11-24 so Xcode builds can buy with the sandbox account; App Store builds don't need it, TestFlight ones do).
