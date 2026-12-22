@@ -37,17 +37,19 @@ The user uploads it: Play Console → Testing (internal/closed) or Production �
 
 **Afterwards, `android/` is prebuilt with the upload key.** Upload-signed builds can't install over the Pixels' debug-signed app (it would mean uninstalling and losing data), so prebuild without `SUBBY_SIGNING` before the next Pixel build. Never install a store build on the family's Pixels.
 
-## 4. iOS: archive for App Store Connect (never done yet)
-**Not verified:** the first upload is still to come (R3). Follow this, report what differed, and rewrite this section with what actually worked.
+## 4. iOS: archive for App Store Connect
+Done this way for 1.0.0 (1), 2026-12-21:
 ```
 cd apps/mobile && npx expo prebuild --clean --platform ios
 cd ios && xcodebuild -workspace Subby.xcworkspace -scheme Subby -configuration Release \
-  -destination 'generic/platform=iOS' -archivePath ~/Library/Developer/Xcode/Archives/Subby-<buildNumber>.xcarchive -allowProvisioningUpdates archive
+  -destination 'generic/platform=iOS' -archivePath ~/Library/Developer/Xcode/Archives/Subby-<version>-<buildNumber>.xcarchive -allowProvisioningUpdates archive
 ```
-- Upload: the user opens the archive in Xcode (Window → Organizer → Distribute App → App Store Connect). Or `xcodebuild -exportArchive` with an ExportOptions.plist (`method` app-store-connect, `destination` upload, `teamID` L33LRKM2NX, automatic signing); that needs the Apple account signed in to Xcode.
-- **Export compliance, open:** `app.json` doesn't set `ios.infoPlist.ITSAppUsesNonExemptEncryption`, so App Store Connect asks on every build. Subby encrypts user data itself (E2EE), so the plain "HTTPS only" exemption may not fit. That's the user's legal call: ask, don't answer it, then set the key in `app.json` so it stops asking.
+- The archive is development-signed. Upload: the user opens it in Xcode (Window → Organizer; an archive at the top of `Archives/` instead of a dated folder may not be listed: double-click the `.xcarchive`) → Distribute App → App Store Connect → Upload; Xcode re-signs for distribution. "Upload Symbols Failed" warnings for `hermesvm`, `React`, `ReactNativeDependencies`, `SDWebImage`, `ExpoCameraBarcodeScanning`, `ExpoImageManipulator` are harmless: they ship prebuilt without dSYMs.
+- **Export compliance** (answered for build 1): yes, standard algorithms besides Apple's own; France isn't a storefront (it would need the ANSSI declaration, LAUNCH.md L6), so no documentation. Asked again on every build until `ios.infoPlist` carries the answer (after L6, with Apple's key).
 - Push needs nothing: `apps/server/src/push/apns.ts` tries production APNs, then the sandbox.
 - In-app purchase review screenshot (1170×2532, the iPhone 17e simulator): a throwaway local server (`MODE=hosted TEST_PURCHASES=1 PORT=8787 BLOB_STORE=disk`, its own database in the dev Postgres, `npx tsx src/main.ts`), a fresh dev build, `xcrun simctl status_bar <udid> override --time 9:41 …`, the dev menu's "Tools button" off, onboarding → Set up sync → "Use your own server" `http://localhost:8787`, then the Sync screen's trial card. Hide the "Test store: nothing is charged." line for the shot by a temporary edit in `SyncAccess.tsx` (revert it). Last one: `~/Desktop/subby-iap-sync_family.png` (2026-12-01).
+- **App Store Connect, as of 2026-12:** the required screenshot slot is the 6.3" iPhone with Dynamic Island (1206×2622 or 1179×2556; `docs/store/shots/compose.mjs` renders 1206×2622); an optional product page header (5244×2950 or 3840×1646, no text, key art in the middle; also from `compose.mjs`); DAC7 seller details (Business) must be filled in before Submit works; a stale draft submission holding only in-app purchases blocks Submit until the version is added to it.
+- **App Review 2.1 "Information Needed"** came for the first submission: a screen recording on a physical device from launch through the main flows and the purchase, plus written answers (purpose, setup, external services, regions, regulation, IAP), which also go in the Notes field (`docs/store/forms.md` has them). `devicectl device capture screen-record` doesn't support the iPhone SE (3rd gen): the iPhone's own screen recording, then cut passphrases, recovery words and Apple Account password prompts out with ffmpeg by time (`trim` + `concat`: the recording has a variable frame rate, so `select` + `setpts=N/…` squeezes it).
 - Purchases: TestFlight builds buy in the sandbox, so production must keep `APPLE_ALLOW_SANDBOX=1` while TestFlight is in use (R0).
 
 ## 5. After the upload
