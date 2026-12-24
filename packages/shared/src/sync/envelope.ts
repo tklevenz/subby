@@ -1,8 +1,9 @@
 import { bytesToJson, fromBase64, jsonToBytes, toBase64, utf8ToBytes } from '../crypto/bytes';
-import { decrypt, encrypt } from '../crypto/aead';
+import { NONCE_BYTES, TAG_BYTES, decrypt, encrypt } from '../crypto/aead';
 
 /**
- * What the server stores per record. It sees the id, kind, key epoch, version and size, never the content.
+ * What the server stores per record. It sees the id, kind, key epoch, version and a size step (`paddedSize`), never
+ * the content.
  * `child` and `log` are app rows; `device` holds a device's display name (names stay off the device log).
  * (`moved`, from apps that could move a family to another server, is gone: neither server nor app takes it.)
  */
@@ -42,8 +43,43 @@ export type FamilyKeys = ReadonlyMap<number, Uint8Array>;
 const aad = (m: RecordMeta, epoch: number) =>
   utf8ToBytes(JSON.stringify(['subby/record/v1', m.id, m.kind, epoch, m.updatedAt, m.deviceId, m.deleted]));
 
+/** The most a sealed record may be, in bytes (`data` decoded). Here, not in `protocol.ts`, which imports this file. */
+export const MAX_RECORD_DATA = 256 * 1024;
+
+/** The smallest sealed record: every common entry fits (99.5 % of production's on 2026-12-24 did, avg 264 bytes). */
+export const MIN_SEALED_BYTES = 512;
+const SEAL_OVERHEAD = NONCE_BYTES + TAG_BYTES;
+
+/**
+ * The sealed size a record of `plainBytes` is padded to: at least `MIN_SEALED_BYTES`, then the next power of two,
+ * at most `MAX_RECORD_DATA` (a larger one isn't padded: the server refuses it either way). Exact sizes would tell
+ * the server what kind of entry each is (a wet diaper 173 bytes, a temperature 180, a medication 233) and roughly
+ * how long a note is; in steps, every common entry looks the same, and a long note only gives away its power of two.
+ */
+export function paddedSize(plainBytes: number): number {
+  const sealed = plainBytes + SEAL_OVERHEAD;
+  if (sealed > MAX_RECORD_DATA) return sealed;
+  let step = MIN_SEALED_BYTES;
+  while (step < sealed) step *= 2;
+  return Math.min(step, MAX_RECORD_DATA);
+}
+
+/**
+ * The body's JSON with trailing spaces up to its size step. JSON allows whitespace after the value, so every app
+ * and the bridge read padded records as before, with no format change; older ones simply sent them unpadded.
+ * Tombstones aren't padded: the server sees `deleted` anyway, and their body is always `null`.
+ */
+function padded(json: Uint8Array): Uint8Array {
+  const out = new Uint8Array(paddedSize(json.length) - SEAL_OVERHEAD);
+  if (out.length <= json.length) return json;
+  out.set(json);
+  out.fill(0x20, json.length);
+  return out;
+}
+
 export function sealRecord(key: Uint8Array, epoch: number, meta: RecordMeta, body: unknown): SyncRecord {
-  return { ...meta, epoch, data: toBase64(encrypt(key, jsonToBytes(meta.deleted ? null : body), aad(meta, epoch))) };
+  const plain = meta.deleted ? jsonToBytes(null) : padded(jsonToBytes(body));
+  return { ...meta, epoch, data: toBase64(encrypt(key, plain, aad(meta, epoch))) };
 }
 
 /** A record that can't be genuine (an unsealed tombstone): skip it rather than apply it. */

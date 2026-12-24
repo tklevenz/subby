@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromBase64, newSymmetricKey } from '../crypto';
-import { MAX_PUSH, UnsealedRecordError, clientApplies, compareVersions, newestOnly, openRecord, pageContinues, pushChunks, sealRecord, serverAccepts, serverWentBack, settlePush, type RecordMeta } from '../sync';
+import { MAX_PUSH, MAX_RECORD_DATA, MIN_SEALED_BYTES, UnsealedRecordError, paddedSize, clientApplies, compareVersions, newestOnly, openRecord, pageContinues, pushChunks, sealRecord, serverAccepts, serverWentBack, settlePush, type RecordMeta } from '../sync';
 
 describe('records', () => {
   const key = newSymmetricKey();
@@ -30,6 +30,34 @@ describe('records', () => {
     expect(() => openRecord(keys, { ...rec, id: 'log-2' })).toThrow();
     expect(() => openRecord(keys, { ...rec, updatedAt: 2000 })).toThrow();
     expect(() => openRecord(keys, { ...rec, kind: 'child' })).toThrow();
+  });
+
+  it('come in size steps, so the server can\'t tell the kind of entry or a note\'s length from them (X5)', () => {
+    const sealed = (b: unknown) => fromBase64(sealRecord(key, 1, meta, b).data!).length;
+    const entry = (payload: object) => ({ childId: '01a1aff5-1af5-7274-9206-34904232e045', logType: 'x', startedAt: 1766570000000, endedAt: null, createdBy: null, payload });
+    const common = [
+      entry({ type: 'diaper', condition: 'wet' }),
+      entry({ type: 'temperature', celsius: 38.4 }),
+      entry({ type: 'medication', name: 'Ibuprofen 4%', dose: 2.5, unit: 'ml', nextDoseIntervalMin: 480, notes: 'fever after the vaccination' }),
+      entry({ type: 'note', text: 'Ö'.repeat(100) }), // bytes, not characters
+      { name: "Tobias's Pixel 10", tag: 'a'.repeat(64) },
+    ];
+    expect(common.map(sealed)).toEqual(common.map(() => MIN_SEALED_BYTES));
+    expect(sealed(entry({ type: 'note', text: 'x'.repeat(600) }))).toBe(1024);
+    expect(sealed(entry({ type: 'note', text: 'x'.repeat(5000) }))).toBe(8192);
+    // Padded as a whole: every app reads it as before (JSON allows trailing whitespace), multi-byte text included.
+    const note = entry({ type: 'note', text: 'Erstes Bad 🛁, dann geschlafen' });
+    expect(openRecord(keys, sealRecord(key, 1, meta, note))).toEqual(note);
+  });
+
+  it('pad up to the limit, never past it', () => {
+    expect(paddedSize(0)).toBe(MIN_SEALED_BYTES);
+    expect(paddedSize(MIN_SEALED_BYTES - 40)).toBe(MIN_SEALED_BYTES);
+    expect(paddedSize(MIN_SEALED_BYTES - 39)).toBe(2 * MIN_SEALED_BYTES);
+    expect(paddedSize(MAX_RECORD_DATA / 2)).toBe(MAX_RECORD_DATA);
+    expect(paddedSize(MAX_RECORD_DATA - 40)).toBe(MAX_RECORD_DATA);
+    // Too large either way (the app holds it back): left as it is.
+    expect(paddedSize(MAX_RECORD_DATA)).toBe(MAX_RECORD_DATA + 40);
   });
 
   it('needs the key of its epoch', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RECORD_KINDS } from './envelope';
+import { MAX_RECORD_DATA, RECORD_KINDS } from './envelope';
 
 /**
  * The sync server's HTTP contract (v1), shared by the server (validation) and the app (typed client).
@@ -142,7 +142,7 @@ export const InviteStatusSchema = z.object({ claimKey: b64 });
 
 // --- sync ---------------------------------------------------------------------------------------------
 
-export const MAX_RECORD_DATA = 256 * 1024;
+export { MAX_RECORD_DATA };
 export const MAX_PUSH = 500;
 /**
  * What one family may keep on a server: records (live and deleted) and their ciphertext in all. A long real history
