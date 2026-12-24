@@ -264,7 +264,7 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
 
 ## Store release
 
-- [x] **R1 Final package id and signing.** Done (ticked 2026-12-24): `baby.subby.app`; the upload key created 2026-11-15 (`~/subby-signing`, outside the repo; backing it up is the user's), Play App Signing holds the app key since the first upload; store builds with `SUBBY_SIGNING` and without `SUBBY_ALLOW_HTTP` (`release` skill).
+- [x] **R1 Final package id and signing.** Done (ticked 2026-12-24): `baby.subby.app`; the upload key created 2026-11-15 (`~/subby-signing`, outside the repo; backed up off the Mac 2026-12-24), Play App Signing holds the app key since the first upload; store builds with `SUBBY_SIGNING` and without `SUBBY_ALLOW_HTTP` (`release` skill).
   - A real release keystore (today release APKs use the debug key), kept safe and backed up, plus Play App Signing.
     - Signing plugin done 2026-11-08: `SUBBY_SIGNING=<upload.properties> npx expo prebuild --clean --platform android`. Left: create the upload key (`keytool -genkeypair -keystore subby-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`), back it up with its passwords, and enrol in Play App Signing on the first upload (`bundleRelease` for an .aab).
   - Prebuild **without** `SUBBY_ALLOW_HTTP`. [D7]
