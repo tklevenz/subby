@@ -120,6 +120,7 @@
       ],
       "./plugins/withSceneLifecycle",
       "./plugins/withAutoBackup",
+      "./plugins/withNewIntent",
       [
         "expo-build-properties",
         {
