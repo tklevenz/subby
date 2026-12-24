@@ -570,12 +570,16 @@ async function pushAll(api: SyncSession, settings: SyncSettings, { keys, epoch, 
       // server could keep a phone pushing the same batch forever.
       const settledIds = new Set(settled);
       for (const r of chunk) if (!settledIds.has(r.id)) held.add(r.id);
+      // A row beaten by a newer version is settled by applying that version (written as synced, in the same
+      // transaction), not here: marked synced first, a crash in between would leave the beaten row looking synced.
+      const replaced = new Set(newer.map((r) => r.id));
       db.transaction((tx) => {
         for (const id of settled) {
+          if (replaced.has(id)) continue;
           // Only if unchanged since it was read; an edit made meanwhile stays pending for the next round.
           const at = version.get(id)!;
-          tx.update(schema.childrenTable).set({ syncStatus: 'synced' }).where(and(eq(schema.childrenTable.id, id), eq(schema.childrenTable.updatedAt, at))).run();
-          tx.update(schema.logsTable).set({ syncStatus: 'synced' }).where(and(eq(schema.logsTable.id, id), eq(schema.logsTable.updatedAt, at))).run();
+          const table = sent.get(id)!.kind === 'child' ? schema.childrenTable : schema.logsTable;
+          tx.update(table).set({ syncStatus: 'synced' }).where(and(eq(table.id, id), eq(table.updatedAt, at))).run();
         }
       });
       if (newer.length) applied = (await applyOpened(openedNewer.filter((o) => (newer as SyncRecord[]).includes(o.record)), settings.deviceId)) || applied;

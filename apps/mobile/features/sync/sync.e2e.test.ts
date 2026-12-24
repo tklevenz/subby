@@ -185,6 +185,20 @@ describe.skipIf(!server)('sync with the real server', () => {
     expect(await pending()).toBe(0);
   });
 
+  it('takes the newer version the server answers a push with, synced, when the other phone pushed in between', async () => {
+    await useLogStore.getState().updateLog(bottle.id, { payload: { amountMl: 95 } });
+    // Pulled already: the other phone's edit reaches the server after the pull, before this phone's push.
+    const theirs = Date.now() + 1000;
+    beforePush = async () => {
+      await other.push([other.seal('log', bottle.id, { childId, logType: 'feed', startedAt: bottle.startedAt, endedAt: bottle.endedAt, createdBy: null, payload: { type: 'feed', method: 'bottle', amountMl: 85 } }, { updatedAt: theirs })]);
+    };
+    await engine.syncNow();
+    expect(beforePush).toBeNull();
+    expect(logRow(bottle.id)).toMatchObject({ payload: { amountMl: 85 }, updatedAt: theirs, syncStatus: 'synced' });
+    expect(await pending()).toBe(0);
+    await new Promise((r) => setTimeout(r, Math.max(0, theirs - Date.now() + 100))); // later edits here are newer
+  });
+
   it('keeps an edit made while its push was on the way, and sends it too', async () => {
     await useLogStore.getState().updateLog(bottle.id, { payload: { amountMl: 105 } });
     // The bottle is read and sealed at 105; the edit to 110 lands before the server answers. Marking the row
