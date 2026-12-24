@@ -25,7 +25,7 @@ import { useChildStore } from '../store/useChildStore';
 import { useLogStore } from '../store/useLogStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { toIsoDate } from '../store/timeHelpers';
-import { downloads } from '../modules/subby-downloads';
+import { downloads, pickedFileName } from '../modules/subby-downloads';
 
 /** Android saves straight into Downloads; elsewhere (iOS) the share sheet has "Save to Files". */
 export const savesToDownloads = downloads !== null;
@@ -92,7 +92,7 @@ export type PickedBackup = { kind: 'locked'; bytes: Uint8Array; name: string } |
 export async function pickBackup(): Promise<PickedBackup | null> {
   const picked = await File.pickFileAsync();
   if (picked.canceled) return null;
-  const opened = await openBackupFile(picked.result);
+  const opened = await openBackupFile(picked.result, await pickedFileName(picked.result));
   // The picker may hand over a copy in our cache: gone once read. Never the original elsewhere (the user's file).
   if (picked.result.uri.startsWith(Paths.cache.uri)) {
     try {
@@ -105,9 +105,8 @@ export async function pickBackup(): Promise<PickedBackup | null> {
 }
 
 /** A backup file we know of (an automatic backup), read like a picked one. */
-export async function openBackupFile(file: Pick<File, 'bytes' | 'name'>): Promise<PickedBackup> {
+export async function openBackupFile(file: Pick<File, 'bytes' | 'name'>, name = file.name): Promise<PickedBackup> {
   const bytes = await file.bytes();
-  const name = file.name;
   return isEncryptedBackup(bytes) ? { kind: 'locked', bytes, name } : { kind: 'open', contents: readBackup(bytes), name };
 }
 

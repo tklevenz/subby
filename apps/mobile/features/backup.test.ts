@@ -11,6 +11,8 @@ const phone = vi.hoisted(() => ({
   photos: new Map<string, Uint8Array>(),
   downloads: null as { saveToDownloads: (uri: string, name: string, mime: string) => Promise<string> } | null,
   picked: null as { uri: string; name: string; bytes: Uint8Array } | null,
+  /** What the content provider calls a picked file (Android's picker hands over content:// uris). */
+  providerNames: new Map<string, string>(),
   deletedPicks: [] as string[],
 }));
 vi.mock('expo-file-system', () => {
@@ -45,6 +47,7 @@ vi.mock('../modules/subby-downloads', () => ({
   get downloads() {
     return phone.downloads;
   },
+  pickedFileName: async (file: { uri: string; name: string }) => phone.providerNames.get(file.uri) ?? file.name,
 }));
 vi.mock('./photos', () => ({
   readPhotoBytes: async (ref: string) => phone.photos.get(ref) ?? null,
@@ -110,6 +113,7 @@ beforeEach(() => {
   phone.cache.clear();
   phone.downloads = null;
   phone.picked = null;
+  phone.providerNames.clear();
   phone.deletedPicks = [];
   vi.clearAllMocks();
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
@@ -286,6 +290,15 @@ describe('picking a backup', () => {
     await pick(file, 'file:///cache/DocumentPicker/subby-backup.zip');
     await pick(file, 'content://downloads/subby-backup.zip');
     expect(phone.deletedPicks).toEqual(['file:///cache/DocumentPicker/subby-backup.zip']);
+  });
+
+  it('shows the name the person picked, not the end of a content:// uri', async () => {
+    await seedPhone();
+    const file = await backUp('correct horse');
+    const uri = 'content://com.android.providers.downloads.documents/document/msf%3A29';
+    phone.providerNames.set(uri, 'subby-backup-2026-12-24.subby');
+    phone.picked = { uri, name: 'msf:29', bytes: file };
+    expect((await backup.pickBackup())?.name).toBe('subby-backup-2026-12-24.subby');
   });
 
   it('asks for the passphrase of an encrypted backup, and opens it only with the right one', async () => {

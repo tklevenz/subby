@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -13,12 +14,27 @@ import java.io.File
 /**
  * Saves a file into the phone's public Downloads folder through MediaStore (Android 10+, no permission
  * needed), like a browser download. Returns the name the system gave it (it adds " (1)" for duplicates).
+ * Also tells the name of a picked file (`content://` uri), which the uri itself doesn't (it ends in an id like
+ * `msf:29`).
  */
 class SubbyDownloadsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SubbyDownloads")
 
     Constant("isAvailable") { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }
+
+    /** The file's display name from its provider; null if it has none or can't be asked. Any Android version. */
+    AsyncFunction("displayName") { contentUri: String ->
+      val resolver = (appContext.reactContext ?: throw Exceptions.ReactContextLost()).contentResolver
+      try {
+        resolver.query(Uri.parse(contentUri), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+          val column = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          if (column >= 0 && c.moveToFirst()) c.getString(column)?.takeIf { it.isNotBlank() } else null
+        }
+      } catch (e: Exception) {
+        null
+      }
+    }
 
     AsyncFunction("saveToDownloads") { sourceUri: String, name: String, mimeType: String ->
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) throw CodedException("Saving to Downloads needs Android 10 or newer")

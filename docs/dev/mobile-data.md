@@ -27,7 +27,7 @@
 ## Backup (`app/backup.tsx`, `features/backup.ts`)
 Settings → Backup & restore (automatic backups on top, then the manual file); also linked from onboarding, not route-guarded.
 - Back up: everything on the phone into one file.
-  - Android saves straight to the public Downloads folder through the local native module `modules/subby-downloads` (MediaStore, Android 10+, no permission; autolinked, so changing it needs a prebuild). Android's folder picker doesn't allow Downloads itself.
+  - Android saves straight to the public Downloads folder through the local native module `modules/subby-downloads` (MediaStore, Android 10+, no permission; autolinked, so changing it needs a prebuild). The same module tells a picked file's name (`pickedFileName`): Android's picker hands over `content://` uris that end in an id (`msf:29`), so `File.name` is wrong for them. Android's folder picker doesn't allow Downloads itself.
   - iOS opens the share sheet, which has "Save to Files".
   - The cache copy is deleted afterwards.
 - Restore: pick a file with `File.pickFileAsync` (no document-picker package), preview, then merge in one transaction. Restored rows are `pending`, so they sync.
