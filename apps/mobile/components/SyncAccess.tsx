@@ -192,11 +192,16 @@ export function AccessCard() {
       : { title: t('access.graceTitle', { until }), body: t('access.graceBody'), tone: 'warn' },
     readOnly: {
       title: t('access.readOnlyTitle'),
-      // Without a purchase there's room for no device, so removing one doesn't help: only unlocking does.
+      // Without a purchase there's room for no device, so removing one doesn't help: only unlocking does. With
+      // Subby Family it's the other way round (one device too many, an 11th recovered into a full family).
       body:
         tier === 'none'
           ? pending ? t('access.readOnlyNoneWaiting', { count: pending }) : t('access.readOnlyNone')
-          : pending ? t('access.readOnlyBodyWaiting', { count: pending }) : t('access.readOnlyBody'),
+          : tier === 'family'
+            ? pending
+              ? t('access.readOnlyFullWaiting', { count: pending, limit: entitlement?.deviceLimit ?? 10 })
+              : t('access.readOnlyFull', { limit: entitlement?.deviceLimit ?? 10 })
+            : pending ? t('access.readOnlyBodyWaiting', { count: pending }) : t('access.readOnlyBody'),
       tone: 'warn',
     },
     paid:

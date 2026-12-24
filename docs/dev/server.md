@@ -20,7 +20,7 @@ A zero-knowledge sync relay: NestJS 12 on Fastify 5, PostgreSQL via Drizzle (`dr
 - **Invites:** the QR secret never reaches the server, only the hash of a derived claim key.
 - **Push:** records must be written as the calling device, and new data (deletions too) in the current epoch. Tombstones may carry a sealed body or (older apps) none; everything else needs data.
 - **Blobs:** a record can only link unlinked blobs or its own. Blobs a record stops listing, and all of a tombstone's, are deleted; a record without `blobs` (older app) keeps its links; unlinked uploads are swept after a day. An upload claims its id with the row first (under the family lock, with the allowance check), so a taken id is refused before the file is touched. Ids are lowercased.
-- **Live sockets:** errors while connecting close the socket instead of reaching Nest (an unhandled rejection ends the process). Notifications are data-free.
+- **Live sockets:** errors while connecting close the socket instead of reaching Nest (an unhandled rejection ends the process). Notifications are data-free, and leave out the device that made the change (`publish`'s `except`: `auth.deviceId`), or it syncs once more for nothing; a new notice about a device's own change gets it too.
 - **Push notifications** are content-free. A push key that doesn't load turns that push off with an error and the server starts anyway (a malformed `apns.p8` once crash-looped production). APNs tries production, then the sandbox on `BadDeviceToken`, so the app needn't say which build it is.
 - **Recovery-key sessions** (`deviceId === 'recovery'`) may only read the log and keys, append an `add`, grant (only to a phone the recovery key added), and delete the family. Never sync or rotate.
 

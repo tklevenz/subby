@@ -90,7 +90,7 @@ export class FamiliesService {
     }
     if (wake) this.push.wakeRemoved(wake);
     if (entry.type === 'remove') this.live.closeDevice(auth.familyId, entry.deviceId);
-    this.live.publish(auth.familyId, { type: 'log', index: entry.index });
+    this.live.publish(auth.familyId, { type: 'log', index: entry.index }, auth.deviceId);
     return result;
   }
 
@@ -125,7 +125,7 @@ export class FamiliesService {
     }
     for (const w of wake) this.push.wakeRemoved(w);
     for (const e of entries) if (e.type === 'remove') this.live.closeDevice(auth.familyId, e.deviceId);
-    this.live.publish(auth.familyId, { type: 'log', index: result.index });
+    this.live.publish(auth.familyId, { type: 'log', index: result.index }, auth.deviceId);
     return result;
   }
 

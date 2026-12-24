@@ -772,6 +772,13 @@ describe.skipIf(!reachable)('sync server', () => {
     expect(own.messages.filter((m) => m.type === 'seq')).toEqual([]);
     await b.push([b.seal('log', randomUUID(), {})]);
     await until(() => own.messages.some((m) => m.type === 'seq'));
+    // The same for the family log and keys: a new key from one phone reaches the others, not itself.
+    await a.rotate();
+    await until(() => ['log', 'keys'].every((type) => live.messages.some((m) => m.type === type)));
+    await b.refresh(); // takes the new key
+    await b.push([b.seal('log', randomUUID(), {})]); // after the rotation's messages, on the same socket
+    await until(() => own.messages.filter((m) => m.type === 'seq').length === 2);
+    expect(own.messages.filter((m) => m.type === 'log' || m.type === 'keys')).toEqual([]);
     live.close();
     own.close();
   });

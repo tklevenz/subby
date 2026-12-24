@@ -29,7 +29,7 @@ beforeEach(() => {
   clearDb(db as never);
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   photos.deletePhoto.mockClear();
-  useChildStore.setState({ children: [] });
+  useChildStore.setState({ children: [], writeRevision: 0 });
 });
 
 describe('addChild', () => {
@@ -66,6 +66,17 @@ describe('hydrate', () => {
     useChildStore.setState({ children: [] });
     await store().hydrate();
     expect(store().children.map((c) => c.id)).toEqual([old.id, young.id]);
+  });
+});
+
+describe('writeRevision', () => {
+  it('counts the writes to sync (add, edit, delete), never a reload', async () => {
+    const ada = await store().addChild({ name: 'Ada', birthDate: '2026-05-01' });
+    await store().updateChild(ada.id, { name: 'Ada Lovelace' });
+    await store().hydrate(); // a run applied something: nothing new to send
+    await store().deleteChild(ada.id);
+    await store().hydrate();
+    expect(store().writeRevision).toBe(3);
   });
 });
 

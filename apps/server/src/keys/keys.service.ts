@@ -96,8 +96,8 @@ export class KeysService {
       await tx.insert(schema.familyKeys).values(given.map((recipient) => ({ familyId: auth.familyId, epoch, recipient, sealed: sealed[recipient] })));
       await tx.update(schema.families).set({ currentEpoch: epoch }).where(eq(schema.families.id, auth.familyId));
     });
-    this.live.publish(auth.familyId, { type: 'log', index: entry.index });
-    this.live.publish(auth.familyId, { type: 'keys', epoch });
+    this.live.publish(auth.familyId, { type: 'log', index: entry.index }, auth.deviceId);
+    this.live.publish(auth.familyId, { type: 'keys', epoch }, auth.deviceId);
     return { currentEpoch: epoch };
   }
 

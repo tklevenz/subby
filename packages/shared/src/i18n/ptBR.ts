@@ -966,6 +966,8 @@ export const ptBR: Translation = {
   'access.readOnlyBodyWaiting': 'Este dispositivo continua recebendo os registros da sua família, mas o que você registra aqui fica nele ({count} aguardando) até haver lugar: o Subby Family ou um dispositivo removido. Nada se perde.',
   'access.readOnlyNone': 'Este dispositivo continua recebendo os registros da sua família, mas o que você registra aqui fica nele até o Subby Sync ser desbloqueado para sua família. Nada se perde.',
   'access.readOnlyNoneWaiting': 'Este dispositivo continua recebendo os registros da sua família, mas o que você registra aqui fica nele ({count} aguardando) até o Subby Sync ser desbloqueado para sua família. Nada se perde.',
+  'access.readOnlyFull': 'Este dispositivo continua recebendo os registros da sua família, mas o que você registra aqui fica nele até haver lugar: o Subby Family tem lugar para {limit} dispositivos, então remova um que você não usa mais. Nada se perde.',
+  'access.readOnlyFullWaiting': 'Este dispositivo continua recebendo os registros da sua família, mas o que você registra aqui fica nele ({count} aguardando) até haver lugar: o Subby Family tem lugar para {limit} dispositivos, então remova um que você não usa mais. Nada se perde.',
   'access.restore': 'Restaurar uma compra',
   'access.testStore': 'Loja de teste: nada é cobrado.',
   'access.storeUnavailable': 'As compras funcionam no app baixado do Google Play ou da App Store.',
