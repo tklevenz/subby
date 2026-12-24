@@ -157,7 +157,7 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
 
 ## Payments
 
-- [ ] **P1 Store products.** Server side done 2026-11-05 (`purchases/`, verified against a fake Play API and a test Apple chain). Left: creating the products and the service account in the consoles, and the app (A3). Play Billing and StoreKit, two products per store at €6.99: the own unlock (non-consumable) and the family slot (consumable). **Rescoped 2026-11-29:** family-scoped non-consumables instead (D1, P4); since 2026-11-30 only `sync_family` is sold.
+- [x] **P1 Store products.** Done (ticked 2026-12-24): `sync_family` in both consoles (P4), Google purchases verified by the server through the service account on the internal track, unsent purchases sent again each run (`checkStore`). The real-money purchase and refund is R6. Server side done 2026-11-05 (`purchases/`, verified against a fake Play API and a test Apple chain). Left: creating the products and the service account in the consoles, and the app (A3). Play Billing and StoreKit, two products per store at €6.99: the own unlock (non-consumable) and the family slot (consumable). **Rescoped 2026-11-29:** family-scoped non-consumables instead (D1, P4); since 2026-11-30 only `sync_family` is sold.
   - The purchase carries the buyer's device id (`obfuscatedAccountId` / `appAccountToken`).
   - Server: a purchases table (store, transaction id, kind, device or family), our own receipt verification (Play Developer API, App Store Server API), one active phone per own unlock; refunds revoke (Play voided purchases, App Store server notifications). [D1, D4]
   - Finish (acknowledge/consume) is best effort once: if it fails and the app doesn't send the purchase again, Google refunds it after 3 days. Have the app re-send unfinished purchases at start (expo-iap does), or retry unfinished ones from Housekeeping (from the ultrareview 2026-11-09).
@@ -209,7 +209,7 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
 
 ## Operations
 
-- [ ] **O1 Production host.** Running since 2026-11-06 at `https://sync.subby.baby` (Hetzner CPX02, Ubuntu 26.04, 2 GB swap, ufw 22/80/443, SSH keys only; Object Storage for photos; `apps/server/deploy/production`). Firebase key in place, push on (2026-11-09).
+- [x] **O1 Production host.** Done (ticked 2026-12-24). Running since 2026-11-06 at `https://sync.subby.baby` (Hetzner CPX02, Ubuntu 26.04, 2 GB swap, ufw 22/80/443, SSH keys only; Object Storage for photos; `apps/server/deploy/production`). Firebase key in place, push on (2026-11-09).
   - Server + Postgres + blob storage at `sync.subby.baby`, Caddy with HTTPS and HSTS, `HTTP_BIND=127.0.0.1`.
   - The production Firebase service-account key in `./secrets`. [D8]
 - [x] **O2 Backups.** Nightly Postgres dumps and blob storage versioning, kept off the host, encrypted. **Do a test restore before launch.**
@@ -264,7 +264,7 @@ A18–A23 come from a review of `features/sync` (REVIEW.md, triaged 2026-11-28 a
 
 ## Store release
 
-- [ ] **R1 Final package id and signing.**
+- [x] **R1 Final package id and signing.** Done (ticked 2026-12-24): `baby.subby.app`; the upload key created 2026-11-15 (`~/subby-signing`, outside the repo; backing it up is the user's), Play App Signing holds the app key since the first upload; store builds with `SUBBY_SIGNING` and without `SUBBY_ALLOW_HTTP` (`release` skill).
   - A real release keystore (today release APKs use the debug key), kept safe and backed up, plus Play App Signing.
     - Signing plugin done 2026-11-08: `SUBBY_SIGNING=<upload.properties> npx expo prebuild --clean --platform android`. Left: create the upload key (`keytool -genkeypair -keystore subby-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`), back it up with its passwords, and enrol in Play App Signing on the first upload (`bundleRelease` for an .aab).
   - Prebuild **without** `SUBBY_ALLOW_HTTP`. [D7]
