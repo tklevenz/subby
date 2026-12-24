@@ -53,6 +53,8 @@ let server: Server;
 let url = '';
 /** Requests to the family's log: the first one is never answered (a stalled connection), later ones fail. */
 let logRequests = 0;
+/** How later log requests fail: 500 is retried with backoff, 400 isn't. */
+let logStatus = 500;
 let stalled: ServerResponse | null = null;
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -63,7 +65,7 @@ beforeAll(async () => {
       res.on('close', () => events.push('stalled request closed'));
       return;
     }
-    res.statusCode = 500;
+    res.statusCode = req.url === '/v1/families/me/log' ? logStatus : 500;
     res.end('{}');
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -86,6 +88,7 @@ const family = (familyId: string): SyncSettings => ({
 beforeEach(() => {
   events.length = 0;
   logRequests = 0;
+  logStatus = 500;
   dropSession();
   inactivity.planInactivityWarning.mockClear();
 });
@@ -170,6 +173,31 @@ describe('leaving the foreground', () => {
     await syncBeforeSuspend();
     expect(backgroundTime.begin).not.toHaveBeenCalled();
     expect(logRequests).toBe(1);
+    await turnOffSync();
+  });
+});
+
+describe('runs', () => {
+  it('still run for a request made during a run that failed without a retry', async () => {
+    await settingsStore.getState().set('sync', family('01a1aff5-0000-7000-8000-000000000005'));
+    logRequests = 1;
+    logStatus = 400; // not retried: needs something to change first (here the stubbed database's error ends the run)
+    const run = syncNow();
+    void syncNow().catch(() => {}); // a new entry, logged while the run goes on
+    await expect(run).rejects.toThrow();
+    await vi.waitFor(() => expect(logRequests).toBe(3)); // the failed run, then the one asked for
+    await new Promise((r) => setTimeout(r, 100));
+    expect(logRequests).toBe(3); // and no more: nothing was asked during that one
+    await turnOffSync();
+  });
+
+  it('keep the earliest waiting run: a later request never pushes it back', async () => {
+    await settingsStore.getState().set('sync', family('01a1aff5-0000-7000-8000-000000000006'));
+    logRequests = 1;
+    logStatus = 400;
+    requestSync(50); // a live notice
+    requestSync(5 * 60_000); // a retry after a failure, asked a moment later
+    await vi.waitFor(() => expect(logRequests).toBe(2), { timeout: 1000 });
     await turnOffSync();
   });
 });

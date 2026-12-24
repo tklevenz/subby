@@ -182,6 +182,9 @@ export function syncNow(): Promise<void> {
       // foreground or background run (at best 15 minutes away). Other errors need something to change first.
       if (isHttpError(e) && (e.status === 0 || e.status === 429 || e.status >= 500)) {
         requestSync(RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]);
+      } else if (again) {
+        // Asked for during the run that failed (a new entry, a live notice): that request still gets its run.
+        requestSync(0);
       }
       throw e;
     } finally {
@@ -192,10 +195,19 @@ export function syncNow(): Promise<void> {
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;
-/** Debounced trigger for local writes, app foreground and live notifications. */
+/** When the waiting run (`timer`) starts. */
+let timerDue = 0;
+/**
+ * A run in `delayMs`, for local writes, app foreground, live notices and retries. One waits at a time, the earliest
+ * asked for: a later request (a retry 5 min after a failure) never pushes back one already waiting (a new entry's).
+ * Writes in a row join the first one's run, or the next after it (`syncNow` runs again for requests during a run).
+ */
 export function requestSync(delayMs = 1500) {
   if (!syncSettings() || stopping) return;
+  const due = Date.now() + delayMs;
+  if (timer && timerDue <= due) return;
   if (timer) clearTimeout(timer);
+  timerDue = due;
   timer = setTimeout(() => {
     timer = null;
     syncNow().catch(() => {});
