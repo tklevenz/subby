@@ -27,6 +27,9 @@ vi.mock('./background', () => background);
 vi.mock('../../store/useSettingsStore', async () => ({ useSettingsStore: (await import('zustand')).create(() => ({ sync: null as SyncSettings | null })) }));
 vi.mock('../../store/useLogStore', async () => ({ useLogStore: (await import('zustand')).create(() => ({ revision: 0, writeRevision: 0 })) }));
 vi.mock('../../store/useChildStore', async () => ({ useChildStore: (await import('zustand')).create(() => ({ children: [] as object[], writeRevision: 0 })) }));
+vi.mock('./access', async () => ({
+  useAccessStore: (await import('zustand')).create(() => ({ entitlement: null as { access: string } | null })),
+}));
 vi.mock('./state', async () => ({
   useSyncStore: (await import('zustand')).create(() => ({ phase: 'off', newDevices: [] as string[], pending: 0 })),
 }));
@@ -35,6 +38,7 @@ const { useSettingsStore } = await import('../../store/useSettingsStore');
 const { useLogStore } = await import('../../store/useLogStore');
 const { useChildStore } = await import('../../store/useChildStore');
 const { useSyncStore } = await import('./state');
+const { useAccessStore } = await import('./access');
 const { useSyncEngine } = await import('./useSyncEngine');
 
 setLocale('en');
@@ -84,6 +88,20 @@ describe('useSyncEngine', () => {
     expect(engine.requestSync.mock.calls).toEqual([[], []]);
     act(() => useLogStore.setState({ writeRevision: 1 })); // no change
     expect(engine.requestSync).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for a run when a read-only device gets unlocked outside a run (a purchase the store check sent)', () => {
+    renderHook(() => useSyncEngine(true));
+    act(() => useAccessStore.setState({ entitlement: { access: 'readOnly' } as never }));
+    engine.requestSync.mockClear();
+    act(() => useAccessStore.setState({ entitlement: { access: 'readOnly' } as never })); // still read-only
+    expect(engine.requestSync).not.toHaveBeenCalled();
+    act(() => useAccessStore.setState({ entitlement: { access: 'paid' } as never }));
+    expect(engine.requestSync).toHaveBeenCalledWith(0);
+    engine.requestSync.mockClear();
+    act(() => useAccessStore.setState({ entitlement: null })); // sync turned off: forgotten, not unlocked
+    act(() => useAccessStore.setState({ entitlement: { access: 'trial' } as never }));
+    expect(engine.requestSync).not.toHaveBeenCalled();
   });
 
   it('asks for none when the stores only reload (a run applied something, another child, older entries)', () => {

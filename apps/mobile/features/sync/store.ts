@@ -111,6 +111,9 @@ export async function purchase(kind: ProductKind, deviceId: string, onLate?: (p:
       }, ANSWER_GRACE_MS);
     });
     const failed = m.purchaseErrorListener((e) => {
+      // Another product's error (another purchase flow) isn't this one's; an error naming no product may be.
+      const products = [e.productId, ...(e.productIds ?? [])].filter((id): id is string => !!id);
+      if (products.length && !products.includes(sku)) return;
       done();
       reject(storeError(m, e));
     });

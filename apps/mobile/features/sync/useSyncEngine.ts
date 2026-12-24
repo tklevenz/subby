@@ -8,6 +8,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { pendingCount, requestSync, syncBeforeSuspend } from './engine';
 import { closeLive, openLive } from './live';
 import { useSyncStore } from './state';
+import { useAccessStore } from './access';
 import { setUpBackgroundSync, stopBackgroundSync } from './background';
 
 /**
@@ -31,6 +32,12 @@ export function useSyncEngine(ready: boolean) {
       // Local writes only: a run reloads the stores after applying something, which mustn't start another one.
       useLogStore.subscribe((s, prev) => s.writeRevision !== prev.writeRevision && requestSync()),
       useChildStore.subscribe((s, prev) => s.writeRevision !== prev.writeRevision && requestSync()),
+      // A purchase sent outside a run (the store check sending one never sent, buying, Restore) unlocked this
+      // read-only device: what it logged meanwhile goes up now, not at the next write or foreground. (An unlock a
+      // run reads pushes in that run; the run asked for here then finds nothing to send.)
+      useAccessStore.subscribe(
+        (s, prev) => prev.entitlement?.access === 'readOnly' && !!s.entitlement && s.entitlement.access !== 'readOnly' && requestSync(0),
+      ),
       // Set up or turned off on the Sync screen.
       useSettingsStore.subscribe((s, prev) => {
         if (!!s.sync === !!prev.sync) return;

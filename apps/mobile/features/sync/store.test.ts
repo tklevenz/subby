@@ -8,6 +8,7 @@ const { ErrorCodeUtils } = await import('expo-iap/build/utils/errorMapping');
 
 // The store (expo-iap) is `require`d lazily, past vi.mock: a fake goes into the require cache instead.
 type Listener<T> = (value: T) => void;
+type StoreError = { code: string; message: string; productId?: string; productIds?: string[] };
 const iap = {
   ErrorCode,
   ErrorCodeUtils,
@@ -23,9 +24,9 @@ const iap = {
     { id: 'something_else', displayPrice: '€1' },
   ]),
   updated: [] as Listener<object>[],
-  failed: [] as Listener<{ code: string; message: string }>[],
+  failed: [] as Listener<StoreError>[],
   purchaseUpdatedListener: (l: Listener<object>) => (iap.updated.push(l), { remove: () => (iap.updated = iap.updated.filter((x) => x !== l)) }),
-  purchaseErrorListener: (l: Listener<{ code: string; message: string }>) => (iap.failed.push(l), { remove: () => (iap.failed = iap.failed.filter((x) => x !== l)) }),
+  purchaseErrorListener: (l: Listener<StoreError>) => (iap.failed.push(l), { remove: () => (iap.failed = iap.failed.filter((x) => x !== l)) }),
   requestPurchase: vi.fn(async (_: object) => {}),
   finishTransaction: vi.fn(async (_: object) => {}),
   restorePurchases: vi.fn(async () => {}),
@@ -103,6 +104,16 @@ describe('purchase', () => {
     await vi.waitFor(() => expect(iap.failed.length).toBe(1));
     for (const l of [...iap.failed]) l({ message: 'store says no', ...error });
     await expect(buying).rejects.toBeInstanceOf(kind);
+  });
+
+  it("isn't failed by another product's error, only by its own or one naming none", async () => {
+    const buying = store.purchase('family', DEVICE);
+    await vi.waitFor(() => expect(iap.failed.length).toBe(1));
+    for (const l of [...iap.failed]) l({ code: 'user-cancelled', message: 'no', productId: PRODUCTS.backup });
+    for (const l of [...iap.failed]) l({ code: 'user-cancelled', message: 'no', productIds: [PRODUCTS.upgrade] });
+    expect(iap.failed.length).toBe(1); // still waiting
+    for (const l of [...iap.failed]) l({ code: 'user-cancelled', message: 'no', productIds: [PRODUCTS.family] });
+    await expect(buying).rejects.toBeInstanceOf(store.PurchaseCancelled);
   });
 
   it.each([
