@@ -27,6 +27,9 @@ export class SyncHttpError extends Error {
 export const isHttpError = (e: unknown, ...statuses: number[]): e is SyncHttpError =>
   e instanceof SyncHttpError && (statuses.length === 0 || statuses.includes(e.status));
 
+/** A removed device can't log in any more (its sessions and membership are gone). */
+export const isRemoved = (e: unknown) => isHttpError(e, 401) || (isHttpError(e, 404) && /unknown device/i.test(e.message));
+
 /** Records per pull page. */
 const PULL_PAGE = 500;
 
@@ -174,7 +177,16 @@ export class SyncSession {
     private readonly asRecovery = false,
   ) {}
 
-  async login(): Promise<VerifyResponse> {
+  /** A login going on: everything that needs one meanwhile (the first run, live, background setup) shares it. */
+  private loggingIn: Promise<VerifyResponse> | null = null;
+
+  /** Logs in by signing a challenge; joins the login going on, if any. */
+  login(): Promise<VerifyResponse> {
+    this.loggingIn ??= this.signIn().finally(() => (this.loggingIn = null));
+    return this.loggingIn;
+  }
+
+  private async signIn(): Promise<VerifyResponse> {
     const who = this.asRecovery ? { recoverySignKey: toBase64(this.identity.sign.publicKey) } : { deviceId: this.deviceId };
     const { challenge } = await call<ChallengeResponse>(this.server, 'POST', '/v1/auth/challenge', who, undefined, this.cancel.signal);
     const res = await call<VerifyResponse>(
@@ -189,15 +201,23 @@ export class SyncSession {
     return res;
   }
 
-  /** Sends with the current token (logging in first if there is none), and once more after a new login on a 401. */
+  /** A token newer than `refused` (logging in when there's none, or it's still the refused one). */
+  private async tokenAfter(refused?: string): Promise<string> {
+    if (!this.token || this.token === refused) await this.login();
+    return this.token!;
+  }
+
+  /**
+   * Sends with the current token (logging in first if there is none), and once more on a 401: with a new login, unless
+   * another request already logged in again meanwhile (requests in flight together all get the 401 of one old token).
+   */
   private async authed<R>(send: (token: string) => Promise<R>): Promise<R> {
-    if (!this.token) await this.login();
+    const token = await this.tokenAfter();
     try {
-      return await send(this.token!);
+      return await send(token);
     } catch (e) {
       if (!isHttpError(e, 401)) throw e;
-      await this.login();
-      return send(this.token!);
+      return send(await this.tokenAfter(token));
     }
   }
 
@@ -276,9 +296,11 @@ export class SyncSession {
     });
   }
 
-  /** The WebSocket URL for live notifications, and the token to open it with (logging in first if there is none). */
-  async live() {
-    if (!this.token) await this.login();
-    return { url: `${this.server.replace(/^http/i, 'ws')}/v1/live`, token: this.token! };
+  /**
+   * The WebSocket URL for live notifications, and the token to open it with (logging in first if there is none).
+   * `refused`: a token the server just refused there (expired or revoked): log in again, unless that already happened.
+   */
+  async live(refused?: string) {
+    return { url: `${this.server.replace(/^http/i, 'ws')}/v1/live`, token: await this.tokenAfter(refused) };
   }
 }

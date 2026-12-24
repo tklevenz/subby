@@ -1,9 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./state', () => ({
-  syncSettings: () => ({ server: 'https://sync.example.com' }),
-  sessionFor: () => ({ live: async () => ({ url: 'wss://sync.example.com/v1/live', token: 'tok' }) }),
-}));
+/** The server's side of the session: each login hands out a new token; `fail` makes getting one throw. */
+const server = vi.hoisted(() => ({ logins: 0, asked: 0, fail: null as Error | null }));
+class Removed extends Error {}
+class IdentityLost extends Error {}
+vi.mock('./api', () => ({ isRemoved: (e: unknown) => e instanceof Removed }));
+vi.mock('./keystore', () => ({ IdentityLostError: IdentityLost }));
+vi.mock('./state', () => {
+  let token: string | null = null;
+  return {
+    syncSettings: () => ({ server: 'https://sync.example.com' }),
+    sessionFor: () => ({
+      live: async (refused?: string) => {
+        server.asked++;
+        if (server.fail) throw server.fail;
+        if (!token || token === refused) token = `tok${++server.logins}`;
+        return { url: 'wss://sync.example.com/v1/live', token };
+      },
+    }),
+  };
+});
 
 /** A WebSocket that records how it was opened; the test opens and closes it as the server would. */
 class FakeSocket {
@@ -33,22 +49,38 @@ describe('the live socket', () => {
   afterEach(() => {
     closeLive();
     FakeSocket.all = [];
+    Object.assign(server, { asked: 0, fail: null });
   });
 
-  it('sends the token in a header, and keeps doing so after a token refused either way', async () => {
+  it('logs in again when the token is refused, and stays live with the new one', async () => {
+    await openLive(() => {});
+    const stale = last().options?.headers?.authorization;
+    last().onopen!();
+    last().onclose!({ code: 4401 }); // the session's token expired (7 days) or was revoked
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(last().url).not.toContain('token=');
+    expect(last().options?.headers?.authorization).not.toBe(stale);
+    last().onopen!(); // the new token is taken: no more tries
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it('sends the token in a header, and keeps doing so after a fresh token refused either way', async () => {
+    const before = server.logins;
     await openLive(() => {});
     expect(last().url).not.toContain('token=');
-    expect(last().options?.headers?.authorization).toBe('Bearer tok');
-    // A stale token: the server accepts the upgrade, then closes with 4401. The app tries once with it in the URL,
-    // which the server refuses the same way.
-    last().onopen!();
-    last().onclose!({ code: 4401 });
-    await settle();
-    expect(last().url).toContain('?token=tok');
-    last().onopen!();
-    last().onclose!({ code: 4401 });
-    await settle();
-    // With a new token, the header again: the server never said it only reads the URL.
+    expect(last().options?.headers?.authorization).toMatch(/^Bearer tok/);
+    // Refused: a new login, sent the same way; refused again: once with the token in the URL (an older server), which
+    // the server refuses the same way. Then nothing until the next foreground.
+    for (const _ of [1, 2, 3]) {
+      last().onopen!();
+      last().onclose!({ code: 4401 });
+      await settle();
+    }
+    expect(FakeSocket.all.map((w) => w.url.includes('token='))).toEqual([false, false, true]);
+    expect(server.logins - before).toBe(1); // one new login (the first token was the session's)
+    // The next time, the header again: the server never said it only reads the URL.
     await openLive(() => {});
     expect(last().url).not.toContain('token=');
   });
@@ -57,16 +89,60 @@ describe('the live socket', () => {
     vi.useFakeTimers();
     try {
       await openLive(() => {});
-      last().onopen!();
-      last().onclose!({ code: 4401 });
-      await vi.advanceTimersByTimeAsync(0);
-      expect(last().url).toContain('?token=tok');
+      for (const _ of [1, 2]) {
+        last().onopen!();
+        last().onclose!({ code: 4401 });
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(last().url).toContain('?token=');
       last().onopen!();
       // Still open after a while: this server took the token from the URL.
       await vi.advanceTimersByTimeAsync(10_000);
       last().onclose!({ code: 1006 });
       await vi.advanceTimersByTimeAsync(60_000);
-      expect(last().url).toContain('?token=tok');
+      expect(last().url).toContain('?token=');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't keep retrying on a phone that was removed or lost its identity, but does when offline", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const fail of [new Removed('unknown device'), new IdentityLost('join again')]) {
+        server.fail = fail;
+        server.asked = 0;
+        await openLive(() => {});
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(server.asked).toBe(1);
+        closeLive();
+      }
+      server.fail = new Error('unreachable');
+      server.asked = 0;
+      await openLive(() => {});
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(server.asked).toBeGreaterThan(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts the backoff afresh after leaving the app, with one retry waiting at a time', async () => {
+    vi.useFakeTimers();
+    try {
+      server.fail = new Error('unreachable');
+      await openLive(() => {});
+      await vi.advanceTimersByTimeAsync(10 * 60_000); // backed off to 30 s between tries
+      closeLive();
+      server.asked = 0;
+      await openLive(() => {}); // the app is back
+      await openLive(() => {}); // and something else asks too, while the first retry waits
+      // Both tries, then one retry, 2 s after the second (the backoff starts afresh: not 30 s); the first try's
+      // retry, 1 s after it, was replaced.
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(server.asked).toBe(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(server.asked).toBe(3);
     } finally {
       vi.useRealTimers();
     }
@@ -102,6 +178,13 @@ describe('the live socket', () => {
         expect(notify).not.toHaveBeenCalled();
         last().onopen!();
         expect(notify).toHaveBeenCalledTimes(1); // whatever the dead socket missed
+        // The replaced socket may still deliver: it's ignored, and doesn't stop the new one's watch.
+        first.onmessage!({ data: JSON.stringify({ type: 'seq', seq: 9 }) });
+        first.onmessage!({ data: JSON.stringify({ type: 'ping' }) });
+        expect(notify).toHaveBeenCalledTimes(1);
+        ping();
+        await vi.advanceTimersByTimeAsync(80_000);
+        expect(FakeSocket.all).toHaveLength(3);
       } finally {
         vi.useRealTimers();
       }

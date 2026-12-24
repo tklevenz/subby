@@ -12,6 +12,8 @@ const { SyncCancelled, SyncHttpError, SyncSession, TIMEOUTS, call } = await impo
 let handle: (req: IncomingMessage, res: ServerResponse) => void = () => {};
 let server: Server;
 let url = '';
+/** Logins so far: each gets a new token (`t<n>`). */
+let logins = 0;
 const open = new Set<ServerResponse>();
 
 beforeAll(async () => {
@@ -19,7 +21,7 @@ beforeAll(async () => {
     open.add(res);
     res.on('close', () => open.delete(res));
     if (req.url === '/v1/auth/challenge') return void res.end(JSON.stringify({ challenge: 'c' }));
-    if (req.url === '/v1/auth/verify') return void res.end(JSON.stringify({ token: 't', familyId: 'f', deviceId: 'd' }));
+    if (req.url === '/v1/auth/verify') return void res.end(JSON.stringify({ token: `t${++logins}`, familyId: 'f', deviceId: 'd' }));
     handle(req, res);
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -113,5 +115,54 @@ describe('sync requests', () => {
     expect(ms).toBeLessThan(1000);
     expect((await timed(() => s.request('GET', '/v1/keys'))).error).toBeInstanceOf(SyncCancelled);
     expect((await timed(() => s.putBlob('01a1aff5-1af5-7274-9206-349143438004', new Uint8Array(5)))).error).toBeInstanceOf(SyncCancelled);
+  });
+});
+
+describe('logins', () => {
+  /** Answers with the token it got; refuses (401) any but the newest login's. */
+  const echoNewest = (req: IncomingMessage, res: ServerResponse) => {
+    const token = req.headers.authorization?.replace('Bearer ', '');
+    const answer = () => {
+      if (token !== `t${logins}`) {
+        res.statusCode = 401;
+        return void res.end(JSON.stringify({ message: 'expired' }));
+      }
+      res.end(JSON.stringify({ token }));
+    };
+    // `/slow` answers (refuses) only after the others have been answered and logged in again.
+    if (req.url === '/slow') setTimeout(answer, 300);
+    else answer();
+  };
+
+  it('are shared by the requests that need one at the same time (the first run, live, background setup)', async () => {
+    handle = echoNewest;
+    const s = session();
+    const before = logins;
+    const answers = await Promise.all([s.request<{ token: string }>('GET', '/v1/keys'), s.live(), s.request<{ token: string }>('GET', '/v1/families/me/log')]);
+    expect(logins - before).toBe(1);
+    expect(new Set(answers.map((a) => a.token)).size).toBe(1);
+  });
+
+  it('happen once after a 401 that several requests in flight got, not once each', async () => {
+    handle = echoNewest;
+    const s = session();
+    await s.request('GET', '/v1/keys');
+    logins++; // the server forgot the token (revoked, or 7 days passed): every request with it gets a 401
+    const before = logins;
+    const answers = await Promise.all([...[1, 2, 3].map(() => s.request<{ token: string }>('GET', '/v1/keys')), s.request<{ token: string }>('GET', '/slow')]);
+    expect(logins - before).toBe(1); // the slow one's 401 came after the new login: it uses that
+    expect(answers).toHaveLength(4);
+    expect(answers.every((a) => a.token === `t${logins}`)).toBe(true);
+  });
+
+  it('happen again for live only while the refused token is still the session\'s', async () => {
+    handle = echoNewest;
+    const s = session();
+    const { token: first } = await s.live();
+    const before = logins;
+    const { token: second } = await s.live(first);
+    expect([second !== first, logins - before]).toEqual([true, 1]);
+    expect((await s.live(first)).token).toBe(second); // another caller already logged in again
+    expect(logins - before).toBe(1);
   });
 });

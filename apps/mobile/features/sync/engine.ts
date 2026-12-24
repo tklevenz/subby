@@ -32,7 +32,7 @@ import { useChildStore } from '../../store/useChildStore';
 import { useLogStore } from '../../store/useLogStore';
 import { activeChildOf } from '../../store/useActiveChild';
 import { useSettingsStore, type SyncSettings } from '../../store/useSettingsStore';
-import { checkServer, createFamily, isHttpError, normalizeServerUrl, sealEpochs, sealTo, SyncCancelled, SyncHttpError, SyncSession } from './api';
+import { checkServer, createFamily, isHttpError, isRemoved, normalizeServerUrl, sealEpochs, sealTo, SyncCancelled, SyncHttpError, SyncSession } from './api';
 import { notifyFamily, notifyRemoved } from '../reminders/family';
 import { requestNotifications } from '../reminders/scheduler';
 import { IdentityLostError, clearSyncSecrets, deviceIdentity, ensureDeviceIdentity, hasDeviceIdentity, loadFamilyKeys, saveFamilyKeys } from './keystore';
@@ -331,9 +331,7 @@ async function pushUnlessLocked(api: SyncSession, settings: SyncSettings, keys: 
   }
 }
 
-/** A removed device can't log in any more (its sessions and membership are gone). */
-export const isRemoved = (e: unknown) =>
-  isHttpError(e, 401) || (isHttpError(e, 404) && /unknown device/i.test(e.message));
+export { isRemoved };
 
 /**
  * Verifies the signed device log (a server can't add phones on its own, nor serve an older log than this phone
