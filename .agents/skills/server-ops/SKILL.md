@@ -14,7 +14,7 @@ description: Operate the Subby Sync server - Docker image and self-hosting, the 
   - With HTTPS, set `HTTP_BIND=127.0.0.1` so plain HTTP isn't reachable around Caddy.
   - The dev Postgres binds to 127.0.0.1 only.
 - Self-hosting docs use `sync.example.com`; the hosted server is `sync.subby.baby`.
-- Android Auto Backup only includes shared preferences (minus SecureStore), via expo-secure-store's rules. Photos and the database are never in Google backup; keep it that way if backup rules change.
+- Android Auto Backup includes shared preferences (minus SecureStore) and the automatic backup files (`files/backups/`), via our own rules in `apps/mobile/plugins/withAutoBackup.js` (expo-secure-store's are off). Photos and the database are never in Google backup; keep it that way if backup rules change.
 - Verified locally: the full client flow against the container (pair, sync, photo, live).
 
 ## Admin commands (`node dist/admin.js …` inside the container; `src/admin.ts`)
