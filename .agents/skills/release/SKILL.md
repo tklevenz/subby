@@ -36,7 +36,7 @@ Output: `android/app/build/outputs/bundle/release/app-release.aab`. Check it bef
 
 The user uploads it: Play Console → Testing (internal/closed) or Production → Create release.
 
-**Afterwards, `android/` is prebuilt with the upload key.** Upload-signed builds can't install over the Pixels' debug-signed app (it would mean uninstalling and losing data), so prebuild without `SUBBY_SIGNING` before the next Pixel build. Never install a store build on the family's Pixels.
+**Afterwards, `android/` is prebuilt with the upload key.** Prebuild without `SUBBY_SIGNING` before the next local dev or test build. The family's Pixels run Play's build (since 2026-12-25) and update through Play only: never sideload onto them, whatever the signature (it would mean uninstalling and losing data).
 
 ## 4. iOS: archive for App Store Connect
 Done this way for 1.0.0 (1), 2026-12-21:
@@ -56,7 +56,7 @@ cd ios && xcodebuild -workspace Subby.xcworkspace -scheme Subby -configuration R
 ## 5. After the upload
 - Tag the bump commit and push the tag: `git tag -a android-<versionCode> -m "<version> (<track>)"` or `ios-<buildNumber>`.
 - Note in `LAUNCH.md` what went where (ticket, track, number).
-- If the Pixels or the iPad are next, they need a fresh dev-signed prebuild (`native-build`).
+- If the iPad is next, it needs a fresh dev-signed prebuild (`native-build`) until it moves to the App Store build. The Pixels get theirs from Play.
 
 ## Launch release only (the first production release)
 Work through `LAUNCH.md` R0-R6 as written there; it's the source of truth. Easy to forget:
