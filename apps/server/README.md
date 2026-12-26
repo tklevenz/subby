@@ -127,10 +127,13 @@ Subby Family without a payment (our own family, support, press; `backup`, 1 devi
 docker compose exec server node dist/admin.js status <family-id>
 docker compose exec server node dist/admin.js grant <family-id> family    # or backup
 docker compose exec server node dist/admin.js revoke-grants <family-id>
+docker compose exec server node dist/admin.js refund GPA.1234-5678-9012-34567    # a Google Play order
 docker compose exec server node dist/admin.js restored          # after restoring a backup (see above)
 ```
 
 A grant belongs to the family, like a purchase, so it covers its devices through reinstalls and re-joins, and goes when the family is deleted. The family id is on the app's Sync screen. Devices see a change on their next sync.
+
+`refund` pays a Google Play order back in full (the buyer's receipt has its number) and ends what it unlocked. Use it instead of a refund in Play Console, which Google may not report to the server; for an order already refunded there, it only takes the purchase back. App Store refunds arrive by themselves.
 
 ## Configuration
 

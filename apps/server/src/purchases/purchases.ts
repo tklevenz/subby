@@ -165,6 +165,33 @@ export class PurchasesService {
     return changed.length;
   }
 
+  /**
+   * `admin.js refund`: pays a Google order back (unless it already was), then takes the purchase from its family and
+   * consumes it. Google doesn't list every refund as voided (one made in Play Console on 2026-12-25 wasn't), so the
+   * hourly check alone would leave the family with what it no longer paid for. Safe to run again.
+   */
+  async refundGoogleOrder(orderId: string): Promise<{ paidBack: boolean; families: string[] }> {
+    if (!this.google || this.config.mode !== 'hosted') throw new PurchaseRefused('Google Play isn’t set up on this server');
+    const order = await this.google.order(orderId);
+    const product = order.lineItems?.[0]?.productId;
+    if (!order.purchaseToken || !product || !productKind(product)) throw new PurchaseRefused('This order isn’t for Subby Sync');
+    const paidBack = order.state === 'PROCESSED';
+    if (paidBack) await this.google.refund(orderId);
+    else if (order.state !== 'REFUNDED' && order.state !== 'CANCELED') throw new PurchaseRefused(`This order can't be refunded here: Google says ${order.state ?? 'nothing about its state'}`);
+    // Only what Google itself calls cancelled is taken away.
+    const cancelled = await this.google.verify(product, order.purchaseToken).then(
+      () => false,
+      (e: unknown) => {
+        if (e instanceof PurchaseCancelled) return true;
+        throw e;
+      },
+    );
+    if (!cancelled) throw new PurchaseRefused('The order is paid back, but Google still calls the purchase valid. Run this again in a few minutes');
+    const changed = await this.setRevoked([googlePurchaseId(order.purchaseToken)], true);
+    await this.google.consume(product, order.purchaseToken);
+    return { paidBack, families: changed.map((c) => c.familyId) };
+  }
+
   /** App Store Server Notifications V2 (set as the server URL in App Store Connect). */
   async appleNotification(signedPayload: string) {
     if (!this.apple || this.config.mode !== 'hosted') return;

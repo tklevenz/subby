@@ -40,7 +40,15 @@ type ProductPurchase = {
 
 export const googlePurchaseId = (token: string) => `google:${sha256b64(token)}`;
 
-/** The Android Publisher API (`purchases.products`, `voidedpurchases`). */
+/** What Google says about an order (`orders.get`), as far as we need it. */
+export type GoogleOrder = {
+  /** PENDING, PROCESSED, CANCELED, PENDING_REFUND, PARTIALLY_REFUNDED or REFUNDED. */
+  state?: string;
+  purchaseToken?: string;
+  lineItems?: { productId?: string }[];
+};
+
+/** The Android Publisher API (`purchases.products`, `voidedpurchases`, `orders`). */
 export class GooglePlay implements Store {
   private readonly auth: GoogleAuth;
 
@@ -98,6 +106,20 @@ export class GooglePlay implements Store {
       if (e instanceof PurchaseRefused || (e as { code?: unknown }).code === 'play_409') return;
       throw e;
     }
+  }
+
+  private orderUrl(orderId: string) {
+    return `${this.config.apiUrl}/applications/${encodeURIComponent(this.config.packageName)}/orders/${encodeURIComponent(orderId)}`;
+  }
+
+  /** An order by the number on the buyer's receipt (`GPA.…`). */
+  async order(orderId: string): Promise<GoogleOrder> {
+    return (await (await this.call(this.orderUrl(orderId))).json()) as GoogleOrder;
+  }
+
+  /** Pays an order back in full and revokes it. */
+  async refund(orderId: string) {
+    await this.call(`${this.orderUrl(orderId)}:refund?revoke=true`, 'POST');
   }
 
   /** Purchases refunded or charged back since `since` (ms, at most 30 days back): our ids and their tokens (to consume them). */

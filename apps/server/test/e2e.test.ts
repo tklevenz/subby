@@ -18,6 +18,7 @@ import { Housekeeping } from '../src/common/housekeeping';
 import { Metrics } from '../src/common/metrics';
 import { AdminError, runAdmin } from '../src/admin';
 import { DB } from '../src/db/db';
+import { PurchasesService } from '../src/purchases/purchases';
 import { Entitlements } from '../src/sync/entitlements';
 import { HttpError, TestClient } from './client';
 import { appleTestSigner } from './appleCerts';
@@ -584,7 +585,7 @@ describe.skipIf(!reachable)('sync server', () => {
     // The server dies and comes back from the backup.
     await db`delete from families where id = ${a.familyId}`;
     for (const t of ['families', ...tables]) if (backup[t]!.length) await db`insert into ${db(t)} ${db(backup[t]!)}`;
-    await runAdmin(app.get(DB), app.get(Entitlements), ['restored'], () => {});
+    await runAdmin(app.get(DB), app.get(Entitlements), app.get(PurchasesService), ['restored'], () => {});
 
     // In the meantime b, a member again as far as the server knows, writes with the key it still has. Its seq (2)
     // is within what the log let epoch 1 have: only the restore's floor tells it from genuine history.
@@ -1105,6 +1106,9 @@ describe.skipIf(!reachable)('sync server', () => {
       { product: string; purchaseState: number; obfuscatedExternalAccountId?: string; consumptionState: number; acknowledgementState: number; anyProduct?: boolean }
     >();
     const voided: string[] = [];
+    /** The fake Play API's orders by number, and the refunds asked for (`stuck`: paid back, purchase still valid). */
+    const playOrders = new Map<string, { state: string; purchaseToken: string; product: string; stuck?: boolean }>();
+    const refundsAsked: string[] = [];
 
     beforeAll(async () => {
       play = createServer((req, res) => {
@@ -1124,6 +1128,16 @@ describe.skipIf(!reachable)('sync server', () => {
           const path = decodeURIComponent(req.url!.split('?')[0]!);
           if (path === '/play/applications/baby.subby.app/purchases/voidedpurchases') {
             return send(200, { voidedPurchases: voided.map((purchaseToken) => ({ purchaseToken })) });
+          }
+          const o = /^\/play\/applications\/baby\.subby\.app\/orders\/([^/:]+)(:refund)?$/.exec(path);
+          if (o) {
+            const order = playOrders.get(o[1]!);
+            if (!order) return send(404);
+            if (!o[2]) return send(200, { state: order.state, purchaseToken: order.purchaseToken, lineItems: [{ productId: order.product }] });
+            refundsAsked.push(req.url!.slice(req.url!.indexOf('GPA')));
+            order.state = 'REFUNDED';
+            if (!order.stuck) playPurchases.get(order.purchaseToken)!.purchaseState = 1;
+            return send(204);
           }
           const m = /^\/play\/applications\/baby\.subby\.app\/purchases\/products\/([^/]+)\/tokens\/([^/:]+)(:consume|:acknowledge)?$/.exec(path);
           const purchase = m && playPurchases.get(m[2]!);
@@ -1433,6 +1447,52 @@ describe.skipIf(!reachable)('sync server', () => {
       expect((await entitlement(b)).tier).toBe('none');
     });
 
+    it('the admin command pays a Google order back and ends what it unlocked, also for one refunded in Play Console', async () => {
+      const lines: string[] = [];
+      const refund = (order: string) => runAdmin(hosted.get(DB), hosted.get(Entitlements), hosted.get(PurchasesService), ['refund', order], (l) => lines.push(l));
+      const bought = async (orderId: string, over: object = {}) => {
+        const { a } = await pairedFamily(base);
+        await ageFamily(a, 30);
+        const token = googlePurchase(a, 'sync_family');
+        await buy(a, 'google', 'sync_family', token);
+        playOrders.set(orderId, { state: 'PROCESSED', purchaseToken: token, product: 'sync_family', ...over });
+        return { a, token };
+      };
+      refundsAsked.length = 0;
+
+      const one = await bought('GPA.1111-1111-1111-11111');
+      await refund('GPA.1111-1111-1111-11111');
+      expect(refundsAsked).toEqual(['GPA.1111-1111-1111-11111:refund?revoke=true']);
+      expect(lines).toEqual(['Paid the order back.', expect.stringContaining(one.a.familyId)]);
+      expect(await entitlement(one.a)).toMatchObject({ tier: 'none', access: 'grace' });
+      expect(playPurchases.get(one.token)!.consumptionState).toBe(1);
+      // Again: nothing is paid twice.
+      await refund('GPA.1111-1111-1111-11111');
+      expect(refundsAsked).toHaveLength(1);
+      expect(lines.at(-1)).toBe('No family had this purchase any more.');
+
+      // Refunded in Play Console, never listed as voided.
+      const two = await bought('GPA.2222-2222-2222-22222', { state: 'REFUNDED' });
+      playPurchases.get(two.token)!.purchaseState = 1;
+      expect(await hosted.get(Housekeeping).run()).toMatchObject({ refunds: 0 });
+      expect((await entitlement(two.a)).tier).toBe('family');
+      await refund('GPA.2222-2222-2222-22222');
+      expect((await entitlement(two.a)).tier).toBe('none');
+
+      // Google still calls it valid: the family keeps it until it doesn't.
+      const three = await bought('GPA.3333-3333-3333-33333', { stuck: true });
+      await expect(refund('GPA.3333-3333-3333-33333')).rejects.toThrow('Run this again');
+      expect((await entitlement(three.a)).tier).toBe('family');
+      expect(playPurchases.get(three.token)!.consumptionState).toBe(0);
+
+      // Not one to refund: nothing is asked of Google.
+      const four = await bought('GPA.4444-4444-4444-44444', { state: 'PENDING_REFUND' });
+      await bought('GPA.5555-5555-5555-55555', { product: 'something_else' });
+      for (const order of ['GPA.4444-4444-4444-44444', 'GPA.5555-5555-5555-55555', 'GPA.9999-9999-9999-99999', 'GPA.1/../x', '']) await expect(refund(order), order).rejects.toThrow(AdminError);
+      expect((await entitlement(four.a)).tier).toBe('family');
+      expect(refundsAsked).toHaveLength(2);
+    });
+
     it('App Store purchases are checked by their signature; refunds arrive as notifications', async () => {
       const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
@@ -1483,7 +1543,7 @@ describe.skipIf(!reachable)('sync server', () => {
       const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
       const lines: string[] = [];
-      const admin = (...args: string[]) => runAdmin(hosted.get(DB), hosted.get(Entitlements), args, (l) => lines.push(l));
+      const admin = (...args: string[]) => runAdmin(hosted.get(DB), hosted.get(Entitlements), hosted.get(PurchasesService), args, (l) => lines.push(l));
       await admin('grant', a.familyId, 'family');
       expect((await entitlement(a)).devices.map((d) => d.access)).toEqual(['paid', 'paid']);
       await write(b);

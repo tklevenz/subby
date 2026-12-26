@@ -3,6 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { and, eq, sql } from 'drizzle-orm';
 import { loadConfig } from './config';
 import { openDb, schema, type Db } from './db/db';
+import { Metrics } from './common/metrics';
+import { LiveBus } from './live/live';
+import { PurchasesService } from './purchases/purchases';
+import { PurchaseRefused } from './purchases/stores';
 import { Entitlements } from './sync/entitlements';
 
 /**
@@ -15,13 +19,16 @@ const USAGE = `Usage: node dist/admin.js <command>
   status <family-id>                   tier, who may sync, trial and photo use
   grant <family-id> backup|family      give the family Backup or Family, no payment
   revoke-grants <family-id>            take back every grant
+  refund <google-order-number>         pay a Google Play order (GPA.…) back and end what it unlocked
   restored                             after restoring the database from a backup: devices sync everything again`;
 
 /** The admin's grants have no sending device. */
 const NOBODY = '00000000-0000-0000-0000-000000000000';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function runAdmin(db: Db, entitlements: Entitlements, args: string[], print: (line: string) => void = console.log) {
+const GOOGLE_ORDER = /^GPA\.\d{4}-\d{4}-\d{4}-\d{5}$/;
+
+export async function runAdmin(db: Db, entitlements: Entitlements, purchases: PurchasesService, args: string[], print: (line: string) => void = console.log) {
   const [command, familyId, tier] = args;
   if (command === 'restored') {
     // Each family's devices see the count change on their next pull. They give back what this server lost (newer
@@ -31,6 +38,16 @@ export async function runAdmin(db: Db, entitlements: Entitlements, args: string[
       .set({ restoreGen: sql`${schema.families.restoreGen} + 1`, restoredSeq: sql`${schema.families.seq}` })
       .returning({ id: schema.families.id });
     print(`Marked ${families.length} famil${families.length === 1 ? 'y' : 'ies'} as restored. Their devices sync everything again on their next run.`);
+    return;
+  }
+  if (command === 'refund') {
+    const orderId = args[1] ?? '';
+    if (!GOOGLE_ORDER.test(orderId)) throw new AdminError(USAGE);
+    const { paidBack, families } = await purchases.refundGoogleOrder(orderId).catch((e: unknown) => {
+      throw e instanceof PurchaseRefused ? new AdminError(e.message) : e;
+    });
+    print(paidBack ? 'Paid the order back.' : 'Google had already paid this order back.');
+    print(families.length ? `Took the purchase from family ${families[0]}. Its devices see it on their next sync.` : 'No family had this purchase any more.');
     return;
   }
   if (!command || !familyId || !UUID.test(familyId)) throw new AdminError(USAGE);
@@ -74,7 +91,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const config = loadConfig(process.env, fileURLToPath(new URL('../drizzle', import.meta.url)));
   const { db, close } = await openDb(config.databaseUrl, config.migrationsFolder);
   try {
-    await runAdmin(db, new Entitlements(config, db), process.argv.slice(2));
+    const entitlements = new Entitlements(config, db);
+    // Its own live bus reaches no socket: the running server's devices hear of a change on their next sync.
+    const purchases = new PurchasesService(config, db, entitlements, new LiveBus(), new Metrics(db, entitlements));
+    await runAdmin(db, entitlements, purchases, process.argv.slice(2));
   } catch (e) {
     console.error(e instanceof AdminError ? e.message : e);
     process.exitCode = 1;
