@@ -117,6 +117,35 @@ Subby is a personal log for parents, not a medical device: it gives no diagnosis
 One product: "Subby Family" (sync_family), a non-consumable, one-time purchase per family. Everything on one device is free and complete, for any number of children. Sync between devices is free for 14 days; after that, Subby Family keeps up to 10 of the family's devices syncing. No subscription.
 ```
 
+## What's new in 1.0.1 (Play release notes, max 500 characters)
+
+```
+<en-US>
+More reliable sync between your family's devices. Links into Subby now always open the right screen, and restoring a backup shows the file's real name.
+</en-US>
+<de-DE>
+Zuverlässigerer Abgleich zwischen den Geräten deiner Familie. Links zu Subby öffnen jetzt immer die richtige Seite, und beim Wiederherstellen eines Backups steht der richtige Dateiname da.
+</de-DE>
+<es-ES>
+Sincronización más fiable entre los dispositivos de tu familia. Los enlaces a Subby abren siempre la pantalla correcta y, al restaurar una copia de seguridad, se ve el nombre real del archivo.
+</es-ES>
+<es-419>
+Sincronización más confiable entre los dispositivos de tu familia. Los enlaces a Subby abren siempre la pantalla correcta y, al restaurar una copia de seguridad, se ve el nombre real del archivo.
+</es-419>
+<fr-FR>
+Synchronisation plus fiable entre les appareils de votre famille. Les liens vers Subby ouvrent toujours le bon écran, et la restauration d'une sauvegarde affiche le vrai nom du fichier.
+</fr-FR>
+<nl-NL>
+Betrouwbaardere synchronisatie tussen de apparaten van je gezin. Links naar Subby openen nu altijd het juiste scherm, en bij het terugzetten van een back-up zie je de echte bestandsnaam.
+</nl-NL>
+<it-IT>
+Sincronizzazione più affidabile tra i dispositivi della tua famiglia. I link a Subby aprono sempre la schermata giusta e, quando ripristini un backup, vedi il vero nome del file.
+</it-IT>
+<pt-BR>
+Sincronização mais confiável entre os dispositivos da sua família. Os links para o Subby abrem sempre a tela certa e, ao restaurar um backup, aparece o nome real do arquivo.
+</pt-BR>
+```
+
 ## What's new in 1.0.0 (Play release notes, max 500 characters)
 Play only; the App Store shows no notes for a first version.
 
