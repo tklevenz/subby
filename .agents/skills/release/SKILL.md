@@ -17,7 +17,7 @@ Stop and tell the user if any of these fails.
 - Never prebuild a store build with `SUBBY_ALLOW_HTTP`.
 
 ## 2. Version (`apps/mobile/app.json`)
-- `expo.version`: what users see (versionName / CFBundleShortVersionString). Ask the user before changing it; launch is `1.0.0` (R5).
+- `expo.version`: what users see (versionName / CFBundleShortVersionString). Ask the user before every production-bound build, before building: a promoted build keeps its name (1.0.0 was the launch, 1.0.1 is vc20). The next iOS build shares it.
 - `expo.android.versionCode`: +1 for every Play upload, any track. Play never accepts a number twice, even for a deleted release.
 - `expo.ios.buildNumber` (a string; unset means "1"): must grow with every upload of the same version. Set it explicitly.
 - Commit the bump before building (`chore(mobile): versionCode N for <track>`), so every artifact matches a commit.
@@ -56,6 +56,7 @@ cd ios && xcodebuild -workspace Subby.xcworkspace -scheme Subby -configuration R
 ## 5. After the upload
 - Tag the bump commit and push the tag: `git tag -a android-<versionCode> -m "<version> (<track>)"` or `ios-<buildNumber>`.
 - Note in `LAUNCH.md` what went where (ticket, track, number).
+- Before production: "What's new" in all eight store languages in `docs/store/forms.md` (max 500 characters each). The user promotes the internal release in Play Console; managed publishing is on, so an approved release only goes live when they press Publish.
 - If the iPad is next, it needs a fresh dev-signed prebuild (`native-build`) until it moves to the App Store build. The Pixels get theirs from Play.
 
 ## Launch release only (the first production release)

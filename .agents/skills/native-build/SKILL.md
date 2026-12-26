@@ -23,6 +23,11 @@ description: Build and install Subby's native Android/iOS apps locally (no EAS) 
 - **Never install a local build on the family's Pixels:** they run Play's build since 2026-12-25 and update through Play only.
 - **Before installing over an app whose data matters**, check the installed app's signer matches the APK's (debug key SHA-256 `fac61745…033b9c`). `dumpsys package` sometimes prints only a short hash, so pull it: `adb -s <serial> pull $(adb -s <serial> shell pm path baby.subby.app | grep base.apk | cut -d: -f2) /tmp/x.apk` and `apksigner verify --print-certs` both. A different signer means uninstalling, which loses the data: stop.
 
+## Driving a phone over adb
+- `adb connect` says "No route to host" though `nc -vz <ip> <port>` works: the running adb server is stuck. Start a second one instead of killing it (`ANDROID_ADB_SERVER_PORT=5038`). The current port: `dns-sd -L <service name> _adb-tls-connect._tcp local`.
+- `uiautomator dump` fails while Home's sleep animation runs, and the old file stays: delete it first, or take a screenshot.
+- A link or push with the process gone: Home key, `am kill baby.subby.app` (not `force-stop`: that blocks pushes), then `am start -a android.intent.action.VIEW -d subby:///sync`.
+
 ## iOS simulator
 - Xcode 27 ships no Simulator.app (DeviceHub replaced it); a booted simulator runs headless, and `xcrun simctl io <udid> screenshot` still works.
 - Build: `xcodebuild -workspace ios/Subby.xcworkspace -scheme Subby -configuration Debug -destination 'id=<udid>' -derivedDataPath ~/Library/Developer/Xcode/DerivedData/Subby-sim build`, then `xcrun simctl install <udid> …/Debug-iphonesimulator/Subby.app`, start Metro, and `xcrun simctl openurl <udid> "subby://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"`.
