@@ -21,6 +21,7 @@ description: Operate the Subby Sync server - Docker image and self-hosting, the 
 - The compose network has IPv6 (`enable_ipv6`): without it, docker-proxy forwarded IPv6 clients from the gateway (172.18.0.1) and every IPv6 user shared one rate-limit bucket (found 2026-12-29). Check after network changes: an IPv6 connection must reach Caddy with its own address (`nsenter -t <caddy pid> -n ss -tn`).
 - Hardened: `no-new-privileges` and a PID cap on all three; the server runs with no capabilities, a read-only root (only `/tmp`, a 16 MB tmpfs, is writable) and `mem_limit: 640m`; Caddy keeps only `NET_BIND_SERVICE`. A server feature that writes files needs a volume or tmpfs added here.
 - `deploy.sh` runs remote commands with `pipefail`: a failed pre-deploy dump stops the deploy. Dumps are kept 3 deploys, at most 7 days.
+- After editing `/opt/subby/.env` by hand: `docker compose up -d --dry-run` must say nothing changes. The running containers don't re-read it, so a slip (an `IMAGE_TAG` with an extra character, 2026-12-29) only shows at the next `up` or rollback.
 
 ## Admin commands (`node dist/admin.js …` inside the container; `src/admin.ts`)
 - `restored`: run after restoring a backup (README "Restoring a backup"). Counts up every family's `restore_gen` and notes its seq, so phones resync.
