@@ -35,7 +35,7 @@ export async function runAdmin(db: Db, entitlements: Entitlements, purchases: Pu
     // log entries, records, photos) and refuse old-key records written after the backup (past `restored_seq`).
     const families = await db
       .update(schema.families)
-      .set({ restoreGen: sql`${schema.families.restoreGen} + 1`, restoredSeq: sql`${schema.families.seq}` })
+      .set({ restoreGen: sql`${schema.families.restoreGen} + 1`, restoredSeq: sql`${schema.families.seq}`, logRestorable: true })
       .returning({ id: schema.families.id });
     print(`Marked ${families.length} famil${families.length === 1 ? 'y' : 'ies'} as restored. Their devices sync everything again on their next run.`);
     return;

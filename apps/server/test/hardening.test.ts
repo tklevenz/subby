@@ -128,7 +128,7 @@ describe.skipIf(!reachable)('hardening', () => {
     return a;
   };
   /** As `admin.js restored` does: only then does the server take back log entries. */
-  const markRestored = (familyId: string) => db`update families set restore_gen = restore_gen + 1, restored_seq = seq where id = ${familyId}`;
+  const markRestored = (familyId: string) => db`update families set restore_gen = restore_gen + 1, restored_seq = seq, log_restorable = true where id = ${familyId}`;
 
   async function pairedFamily() {
     const a = await family();

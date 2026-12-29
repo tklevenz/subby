@@ -1,0 +1,1 @@
+ALTER TABLE "families" ADD COLUMN "log_restorable" boolean DEFAULT false NOT NULL;

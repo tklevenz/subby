@@ -907,11 +907,34 @@ describe.skipIf(!reachable)('adversarial security', () => {
       expect(await activeDevices(a.familyId)).toBe(1);
       // After a restore, entries come back past today's limit (they passed it when made), but never past the most
       // a family can have: 10 and the recovery key's one over.
-      await db`update families set restore_gen = restore_gen + 1, restored_seq = seq where id = ${a.familyId}`;
+      await db`update families set restore_gen = restore_gen + 1, restored_seq = seq, log_restorable = true where id = ${a.familyId}`;
       await expectStatus(a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 11) }), 409);
       expect(await activeDevices(a.familyId)).toBe(1);
       await a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 10) });
       expect(await activeDevices(a.familyId)).toBe(11);
+    });
+
+    it('PROBE-01: the restore window opens with a restore, stays open for each phone to give back its part, and closes with the next ordinary change', async () => {
+      const { a } = await pairedFamily();
+      const open = () => db`update families set restore_gen = restore_gen + 1, restored_seq = seq, log_restorable = true where id = ${a.familyId}`;
+      const restorable = async () => (await db`select log_restorable from families where id = ${a.familyId}`)[0]!.log_restorable as boolean;
+      await open();
+      // Two phones, each with part of what the server lost.
+      await a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 2) });
+      await a.refresh();
+      await a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 1) });
+      await a.refresh();
+      expect(await restorable()).toBe(true);
+      // An ordinary append closes it: the log has moved on from what the server was restored with.
+      const fresh = newIdentity();
+      await a.append({ type: 'add', deviceId: randomUUID(), keys: { sign: fresh.sign.publicKey, box: fresh.box.publicKey } });
+      expect(await restorable()).toBe(false);
+      await expectStatus(a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 1) }), 409);
+      // So does a rotation.
+      await open();
+      await a.rotate();
+      expect(await restorable()).toBe(false);
+      await expectStatus(a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 1) }), 409);
     });
 
     it('PROBE-04: no epoch without its keys through the log restore of a family never restored', async () => {

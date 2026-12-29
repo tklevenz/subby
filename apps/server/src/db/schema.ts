@@ -17,6 +17,13 @@ export const families = pgTable('families', {
    */
   restoreGen: integer('restore_gen').notNull().default(0),
   restoredSeq: bigint('restored_seq', { mode: 'number' }),
+  /**
+   * Whether phones may give back device log entries (`families/me/log/restore`): opened by `admin.js restored`, closed
+   * by the family's next ordinary log change (an append or a rotation). Phones give back what the server lost on
+   * their first sync after a restore, before they change anything; past that, a restore is only a way around appends'
+   * rules (the device limit, epochs with their keys).
+   */
+  logRestorable: boolean('log_restorable').notNull().default(false),
   /** When a phone last pulled (updated at most daily). Hosted: a year without one deletes the family (Housekeeping). */
   lastActiveAt: timestamp('last_active_at', { withTimezone: true }).notNull().defaultNow(),
   /** When Housekeeping last woke the family's phones because it had gone quiet (month 11). */

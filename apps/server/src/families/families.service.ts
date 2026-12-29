@@ -102,18 +102,19 @@ export class FamiliesService {
    * Each must continue the log and pass the whole chain's checks, as on append. Epochs come without their sealed
    * keys: the phones that hold them grant them on their next sync, as for any member missing a key.
    *
-   * Only for a family this server was restored for (`admin.js restored`): phones keep only the log the server gave
-   * them, so a server that was never restored lost nothing, and this would be a way around `append`'s rules (the
-   * device limit, epochs only with their keys). Adds aren't checked against today's limit (they passed it when they
+   * Only while the family's restore window is open (`logRestorable`: from `admin.js restored` until its next ordinary
+   * log change): phones keep only the log the server gave them, so a server that wasn't restored lost nothing, and
+   * this would be a way around `append`'s rules (the device limit, epochs only with their keys). Several phones may
+   * each give back part of it, so a restore leaves the window open. Adds aren't checked against today's limit (they passed it when they
    * were made, and the purchase that allowed them may be lost too until a phone sends it again), only against the
    * most any family can have: Family's (or the trial's) devices and the one the recovery key may add over it.
    */
   async restore(auth: AuthContext, entries: DeviceLogEntry[]) {
     if (entries.some((e) => e.type === 'create')) throw new BadRequestException('Restored entries continue the family log');
     const { result, deleted, wake } = await familyTransaction(this.db, auth.familyId, async (tx, family) => {
-      if (!family.restoreGen) throw new ConflictException('This family was never restored from a backup: nothing to give back');
+      if (!family.logRestorable) throw new ConflictException('This server has no lost device log entries to take back');
       // Checked as one batch: each entry's signature once, the stored log replayed once.
-      await appendVerified(tx, auth.familyId, entries);
+      await appendVerified(tx, auth.familyId, entries, { restoring: true });
       // Phones another phone removed hear about it, as on append (their tokens, read before they're dropped).
       const removed = entries.filter((e) => e.type === 'remove' && e.signer !== e.deviceId).map((e) => e.deviceId);
       const wake = removed.length
@@ -217,7 +218,11 @@ async function deleteRows(tx: Tx, familyId: string) {
  * entries were verified when they came in, so only the new ones' signatures are checked (`trusted`); the whole log
  * is still replayed for the chain and the rules. Refuses a log longer than MAX_LOG_ENTRIES.
  */
-export async function appendVerified(tx: Tx, familyId: string, entries: DeviceLogEntry[]) {
+/**
+ * Stores entries after replaying the whole chain with them. Anything but a restore closes the family's restore
+ * window (`logRestorable`): the log has moved on from what the server was restored with.
+ */
+export async function appendVerified(tx: Tx, familyId: string, entries: DeviceLogEntry[], { restoring = false } = {}) {
   const rows = await tx
     .select({ entry: schema.deviceLog.entry })
     .from(schema.deviceLog)
@@ -228,5 +233,8 @@ export async function appendVerified(tx: Tx, familyId: string, entries: DeviceLo
   }
   const state = verified([...rows.map((r) => r.entry), ...entries], rows.length);
   await tx.insert(schema.deviceLog).values(entries.map((entry) => ({ familyId, index: entry.index, entry })));
+  if (!restoring) {
+    await tx.update(schema.families).set({ logRestorable: false }).where(and(eq(schema.families.id, familyId), eq(schema.families.logRestorable, true)));
+  }
   return state;
 }
