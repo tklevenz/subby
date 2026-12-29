@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, gte, inArray, ne } from 'drizzle-orm';
 import { verifyDeviceLog, type DeviceLogEntry } from '@subby/shared/crypto';
-import { MAX_LOG_ENTRIES } from '@subby/shared/sync';
+import { DEVICE_LIMITS, MAX_LOG_ENTRIES, TRIAL_DEVICE_LIMIT } from '@subby/shared/sync';
 import { DB, schema, type Db, type Tx } from '../db/db';
 import { RECOVERY, type AuthContext } from '../auth/auth.service';
 import { LiveBus } from '../live/live';
@@ -9,6 +9,9 @@ import { BlobsService } from '../blobs/blobs';
 import { familyTransaction } from '../db/lock';
 import { PushService } from '../push/push';
 import { Entitlements, familyFull } from '../sync/entitlements';
+
+/** The most active devices a hosted family can reach by appending (`roomFor`): its limit, and the recovery key's one over. */
+const MAX_RESTORED_DEVICES = Math.max(TRIAL_DEVICE_LIMIT, ...Object.values(DEVICE_LIMITS)) + 1;
 
 /** Replays the log; a broken one is the client's fault (400), never stored. */
 function verified(entries: DeviceLogEntry[], trusted = 0) {
@@ -98,10 +101,17 @@ export class FamiliesService {
    * Takes back entries a phone verified that this server lost (it was restored from a backup), signed as they were.
    * Each must continue the log and pass the whole chain's checks, as on append. Epochs come without their sealed
    * keys: the phones that hold them grant them on their next sync, as for any member missing a key.
+   *
+   * Only for a family this server was restored for (`admin.js restored`): phones keep only the log the server gave
+   * them, so a server that was never restored lost nothing, and this would be a way around `append`'s rules (the
+   * device limit, epochs only with their keys). Adds aren't checked against today's limit (they passed it when they
+   * were made, and the purchase that allowed them may be lost too until a phone sends it again), only against the
+   * most any family can have: Family's (or the trial's) devices and the one the recovery key may add over it.
    */
   async restore(auth: AuthContext, entries: DeviceLogEntry[]) {
     if (entries.some((e) => e.type === 'create')) throw new BadRequestException('Restored entries continue the family log');
-    const { result, deleted, wake } = await familyTransaction(this.db, auth.familyId, async (tx) => {
+    const { result, deleted, wake } = await familyTransaction(this.db, auth.familyId, async (tx, family) => {
+      if (!family.restoreGen) throw new ConflictException('This family was never restored from a backup: nothing to give back');
       // Checked as one batch: each entry's signature once, the stored log replayed once.
       await appendVerified(tx, auth.familyId, entries);
       // Phones another phone removed hear about it, as on append (their tokens, read before they're dropped).
@@ -117,6 +127,7 @@ export class FamiliesService {
         if (entry.type === 'epoch') await tx.update(schema.families).set({ currentEpoch: entry.epoch! }).where(eq(schema.families.id, auth.familyId));
       }
       const remaining = await tx.$count(schema.devices, and(eq(schema.devices.familyId, auth.familyId), eq(schema.devices.active, true)));
+      if (this.entitlements.hosted && entries.some((e) => e.type === 'add') && remaining > MAX_RESTORED_DEVICES) throw new ConflictException('More devices than any family can have');
       return { result: { index: entries.at(-1)!.index }, deleted: remaining === 0 ? await deleteRows(tx, auth.familyId) : null, wake };
     });
     if (deleted) {

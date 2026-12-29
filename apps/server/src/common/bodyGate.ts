@@ -2,7 +2,7 @@ import { Transform } from 'node:stream';
 import { PayloadTooLargeException } from '@nestjs/common';
 import { MAX_BLOB_BYTES, MAX_REQUEST_BYTES } from '@subby/shared/sync';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { AuthService, AuthContext } from '../auth/auth.service';
+import { RECOVERY, type AuthService, type AuthContext } from '../auth/auth.service';
 import { bearer } from '../auth/auth.guard';
 import { BLOB_STALL } from '../blobs/transfers';
 
@@ -33,6 +33,12 @@ const LARGE_ROUTES = new Map([
   ['POST /v1/keys/grant', 2 * 1024 * 1024],
   ['POST /v1/keys/rotate', 2 * 1024 * 1024],
 ]);
+/**
+ * All a recovery-key session may reach (`DeviceOrRecoveryGuard`). Anything else is refused here, before a large body's
+ * budget or a photo's transfer slot is taken: otherwise leaked words could hold the family's slots, which the guard
+ * would only refuse once the body was in.
+ */
+const RECOVERY_ROUTES = new Set(['GET /v1/families/me/log', 'POST /v1/families/me/log', 'DELETE /v1/families/me', 'GET /v1/keys', 'POST /v1/keys/grant']);
 /** Only photos arrive as raw bytes. */
 const RAW_ROUTE = 'PUT /v1/blobs/:id';
 
@@ -101,6 +107,10 @@ export function installBodyGate(
       return;
     }
     if (!session) return;
+    if (session.deviceId === RECOVERY && !RECOVERY_ROUTES.has(routeOf(request))) {
+      await reply.code(403).send({ statusCode: 403, message: 'Not allowed with the recovery key' });
+      return;
+    }
     request.auth = session;
 
     // A large body (not a photo: those have their slots) holds part of the budget until its response closes.

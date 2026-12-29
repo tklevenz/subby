@@ -58,8 +58,9 @@ function fromPostgres(pg: PgError): { status: number; message: string; retryAfte
   if (pg.code === '23505') return { status: 409, message: 'Already exists' };
   // Data exceptions: a value Postgres can't store (a NUL character, out of range…).
   if (pg.code.startsWith('22')) return { status: 400, message: 'Invalid value' };
-  // Waited too long for a lock or a statement (the connection's lock_timeout and statement_timeout), or no connection.
-  if (pg.code === '55P03' || pg.code === '57014' || pg.code === '53300') return { status: 503, message: 'The server is busy, try again shortly', retryAfter: 5 };
+  // Waited too long for a lock or a statement (the connection's lock_timeout and statement_timeout), no connection,
+  // or lost a deadlock (a refund taking a purchase while its family sends it: they lock the two rows the other way round).
+  if (pg.code === '55P03' || pg.code === '57014' || pg.code === '53300' || pg.code === '40P01') return { status: 503, message: 'The server is busy, try again shortly', retryAfter: 5 };
   return null;
 }
 

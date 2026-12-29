@@ -127,6 +127,8 @@ describe.skipIf(!reachable)('hardening', () => {
     await a.createFamily();
     return a;
   };
+  /** As `admin.js restored` does: only then does the server take back log entries. */
+  const markRestored = (familyId: string) => db`update families set restore_gen = restore_gen + 1, restored_seq = seq where id = ${familyId}`;
 
   async function pairedFamily() {
     const a = await family();
@@ -142,6 +144,7 @@ describe.skipIf(!reachable)('hardening', () => {
     it("checks only the new entries' signatures, so a long log stays quick to append to", async () => {
       const a = await family();
       const entries = recoveryChanges(a, 400);
+      await markRestored(a.familyId);
       const started = Date.now();
       // Re-verifying the whole chain for every entry took minutes here (~0.9 ms per stored entry, per entry).
       await a.request('POST', '/v1/families/me/log/restore', { entries: entries.slice(0, 200) });
@@ -158,6 +161,7 @@ describe.skipIf(!reachable)('hardening', () => {
     it(`refuses entries past ${MAX_LOG_ENTRIES}`, async () => {
       const a = await family();
       const entries = recoveryChanges(a, MAX_LOG_ENTRIES);
+      await markRestored(a.familyId);
       await expectStatus(a.request('POST', '/v1/families/me/log/restore', { entries }), 409);
       await a.request('POST', '/v1/families/me/log/restore', { entries: entries.slice(0, -1) });
       await expectStatus(a.request('POST', '/v1/families/me/log', { entry: entries.at(-1) }), 409);

@@ -531,7 +531,7 @@ describe.skipIf(!reachable)('sync server', () => {
     expect(b.currentEpoch).toBe(2);
     // The server loses the epoch entry (or drops it, hoping b goes back to the old key): b puts it back.
     await db`delete from device_log where family_id = ${a.familyId} and index = ${a.log.length - 1}`;
-    await db`update families set current_epoch = 1 where id = ${a.familyId}`;
+    await db`update families set current_epoch = 1, restore_gen = restore_gen + 1 where id = ${a.familyId}`;
     await b.refresh();
     expect(b.currentEpoch).toBe(2);
     expect((await db`select current_epoch from families where id = ${a.familyId}`)[0]!.current_epoch).toBe(2);
@@ -544,11 +544,13 @@ describe.skipIf(!reachable)('sync server', () => {
     b.request = restore;
   });
 
-  it("restored entries must continue the server's log and be signed", async () => {
+  it("restored entries must continue the server's log and be signed, and only after a restore", async () => {
     const { a, b } = await pairedFamily();
     await a.rotate();
     const epoch = a.log.at(-1)!;
     // Not continuing the log (the server already has it), forged, or a new family's first entry.
+    await expectStatus(b.request('POST', '/v1/families/me/log/restore', { entries: [epoch] }), 409);
+    await db`update families set restore_gen = restore_gen + 1 where id = ${a.familyId}`;
     await expectStatus(b.request('POST', '/v1/families/me/log/restore', { entries: [epoch] }), 400);
     await db`delete from device_log where family_id = ${a.familyId} and index = ${epoch.index}`;
     await expectStatus(b.request('POST', '/v1/families/me/log/restore', { entries: [{ ...epoch, closedSeq: 99 }] }), 400);
@@ -852,6 +854,7 @@ describe.skipIf(!reachable)('sync server', () => {
       await register(b, tokenB);
       const { appendEntry } = await import('@subby/shared/crypto');
       const removal = appendEntry(a.state, a.log.length, { id: a.deviceId, keys: a.identity }, { type: 'remove', deviceId: b.deviceId }, Date.now());
+      await db`update families set restore_gen = restore_gen + 1 where id = ${a.familyId}`;
       await a.request('POST', '/v1/families/me/log/restore', { entries: [removal] });
       await until(() => pushed.some((m) => m.to === tokenB), 5000);
       expect(pushed.filter((m) => m.to === tokenB)[0]).toMatchObject({ data: { kind: 'sync' } });

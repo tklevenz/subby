@@ -83,8 +83,9 @@ export class PurchasesService {
     }
 
     const now = Date.now();
-    const outcome = await familyTransaction(this.db, auth.familyId, async (tx): Promise<{ movedFrom?: string; inUse?: number } | null> => {
-      const [existing] = await tx.select().from(schema.purchases).where(eq(schema.purchases.id, verified.id));
+    const outcome = await familyTransaction(this.db, auth.familyId, async (tx): Promise<{ movedFrom?: string; lowered?: boolean; inUse?: number } | null> => {
+      // Locked: two families moving it at once lock different family rows, and both would see it unmoved.
+      const [existing] = await tx.select().from(schema.purchases).where(eq(schema.purchases.id, verified.id)).for('update');
       if (existing?.revoked) throw new ForbiddenException('This purchase was refunded');
       if (existing && existing.kind !== kind) throw new BadRequestException('This purchase is for another product');
       if (!existing) {
@@ -96,12 +97,12 @@ export class PurchasesService {
       if (!purchase.move || now < movableAt) return { inUse: movableAt };
       const before = await this.entitlements.tier(existing.familyId, tx);
       await tx.update(schema.purchases).set({ familyId: auth.familyId, deviceId: auth.deviceId, movedAt: new Date(now) }).where(eq(schema.purchases.id, verified.id));
-      // The family it left may have fewer devices now: those over its limit get their 48 hours from here.
-      if (DEVICE_LIMITS[await this.entitlements.tier(existing.familyId, tx)] < DEVICE_LIMITS[before]) {
-        await tx.update(schema.families).set({ limitLoweredAt: new Date(now) }).where(eq(schema.families.id, existing.familyId));
-      }
-      return { movedFrom: existing.familyId };
+      return { movedFrom: existing.familyId, lowered: DEVICE_LIMITS[await this.entitlements.tier(existing.familyId, tx)] < DEVICE_LIMITS[before] };
     });
+    // The family it left may have fewer devices now: those over its limit get their 48 hours from here. After the
+    // transaction: locking that family's row in it, while holding the purchase's, could deadlock with that family
+    // sending the purchase at the same time (its row first, then the purchase's).
+    if (outcome?.lowered) await this.db.update(schema.families).set({ limitLoweredAt: new Date(now) }).where(eq(schema.families.id, outcome.movedFrom!));
 
     // Stored first, so a failure here only means the store is told again next time. Finished even when it stays in
     // the other family: it's a real, recorded purchase, and Google refunds one left unacknowledged.

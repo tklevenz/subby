@@ -52,6 +52,9 @@ describe('rate limits', () => {
     expect(ruleFor('POST', '/v1/sync/push').name).toBe('push');
     expect(ruleFor('POST', '/v1/invites/:id/claim').name).toBe('claim');
     expect(ruleFor('PUT', '/v1/blobs/:id').name).toBe('blob');
+    // Open and costly (a certificate chain and a signature), and up to 2 MB: not the default's 600 a minute.
+    expect(ruleFor('POST', '/v1/purchases/apple/notifications').name).toBe('appleNotification');
+    expect(ruleFor('POST', '/v1/keys/grant').name).toBe('grant');
     expect(ruleFor('GET', '/v1/blobs/:id').limit).toBe(DEFAULT_LIMIT);
     expect(ruleFor('GET', '/v1/sync/pull').name).toBe('default');
     // A URL no route matched: the default rule.
@@ -105,6 +108,7 @@ describe('per-IP rules', () => {
     });
     installRateLimits(app, perRule(4));
     app.post('/v1/families', async () => ({ ok: true }));
+    app.post('/v1/purchases/apple/notifications', async () => ({ ok: true }));
     app.get('/v1/sync/pull', async () => ({ ok: true }));
     await app.ready();
     return app;
@@ -133,6 +137,17 @@ describe('per-IP rules', () => {
     const codes: number[] = [];
     for (let i = 0; i < family * 4 + 1; i++) codes.push((await app.inject({ method: 'POST', url: '/v1/families' })).statusCode);
     expect(codes.filter((c) => c === 200)).toHaveLength(family * 4);
+    expect(codes.at(-1)).toBe(429);
+    await app.close();
+  });
+
+  it('limit Apple notifications per IPv6 /48 too', async () => {
+    let n = 0;
+    const app = await serve(() => `2001:db8:2:${(n++).toString(16)}::1`);
+    const { burst } = RULES.find((r) => r.name === 'appleNotification')!.limit;
+    const codes: number[] = [];
+    for (let i = 0; i < burst * 4 + 1; i++) codes.push((await app.inject({ method: 'POST', url: '/v1/purchases/apple/notifications' })).statusCode);
+    expect(codes.filter((c) => c === 200)).toHaveLength(burst * 4);
     expect(codes.at(-1)).toBe(429);
     await app.close();
   });

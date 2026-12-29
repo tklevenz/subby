@@ -102,7 +102,8 @@ docker compose exec server node dist/admin.js restored
 ```
 
 On their next sync, the phones give back the newer phone list (paired and removed phones, new keys), photos and
-entries, and pull everything again. Nobody has to do anything, with one exception: a family whose phones all
+entries, and pull everything again. Don't skip `restored`: until it ran, the server refuses the phone list back and
+those phones' syncs fail. Nobody has to do anything, with one exception: a family whose phones all
 joined after the backup isn't on the server at all, and its phones say they're no longer in a family, like after
 the family was deleted. They set up sync again; their data is still on them.
 

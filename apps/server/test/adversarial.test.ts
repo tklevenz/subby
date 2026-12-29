@@ -17,6 +17,7 @@ import {
   seal,
   sign,
   toBase64,
+  verifyDeviceLog,
   type DeviceLogEntry,
 } from '@subby/shared/crypto';
 import { HOSTED_PHOTO_BYTES, PRODUCTS, TRIAL_MS, authMessage, claimKeyOf, claimMac } from '@subby/shared/sync';
@@ -867,6 +868,139 @@ describe.skipIf(!reachable)('adversarial security', () => {
       expect(logs).not.toContain(a.token);
       expect(logs).not.toContain(a.familyId);
       expect(logs).not.toContain(a.deviceId);
+    });
+  });
+
+  describe('6. red-team findings (2026-12-29)', () => {
+    /** A post-trial family without a purchase (limit 0) that once had a second device. */
+    async function lapsedFamily() {
+      const a = await newFamily();
+      const past = newIdentity();
+      await a.append({ type: 'add', deviceId: randomUUID(), keys: { sign: past.sign.publicKey, box: past.box.publicKey } });
+      await a.removeDevice(a.log.at(-1)!.deviceId);
+      const old = new Date(Date.now() - TRIAL_MS - 7 * 24 * 3600_000);
+      await db`update families set created_at = ${old} where id = ${a.familyId}`;
+      await db`update devices set added_at = ${old} where family_id = ${a.familyId}`;
+      return a;
+    }
+
+    /** `n` signed adds continuing a's log, as a phone would give them back. */
+    function adds(a: TestClient, n: number) {
+      const log = [...a.log];
+      for (let i = 0; i < n; i++) {
+        const d = newIdentity();
+        const change = { type: 'add' as const, deviceId: randomUUID(), keys: { sign: d.sign.publicKey, box: d.box.publicKey } };
+        log.push(appendEntry(verifyDeviceLog(log), log.length, { id: a.deviceId, keys: a.identity }, change, Date.now()));
+      }
+      return log.slice(a.log.length);
+    }
+
+    const activeDevices = async (familyId: string) =>
+      Number((await db`select count(*)::int as n from devices where family_id = ${familyId} and active`)[0]!.n);
+
+    it("PROBE-01: the log restore is no way around the device limit", async () => {
+      const a = await lapsedFamily();
+      const [entry] = adds(a, 1);
+      await expectStatus(a.request('POST', '/v1/families/me/log', { entry }), 409);
+      // Never restored from a backup: nothing was lost, so nothing is taken back.
+      await expectStatus(a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 12) }), 409);
+      expect(await activeDevices(a.familyId)).toBe(1);
+      // After a restore, entries come back past today's limit (they passed it when made), but never past the most
+      // a family can have: 10 and the recovery key's one over.
+      await db`update families set restore_gen = restore_gen + 1, restored_seq = seq where id = ${a.familyId}`;
+      await expectStatus(a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 11) }), 409);
+      expect(await activeDevices(a.familyId)).toBe(1);
+      await a.request('POST', '/v1/families/me/log/restore', { entries: adds(a, 10) });
+      expect(await activeDevices(a.familyId)).toBe(11);
+    });
+
+    it('PROBE-04: no epoch without its keys through the log restore of a family never restored', async () => {
+      const { a } = await pairedFamily();
+      const epoch = appendEntry(a.state, a.log.length, { id: a.deviceId, keys: a.identity }, { type: 'epoch', deviceId: a.deviceId, familyKey: { epoch: 2, key: newSymmetricKey() } }, Date.now());
+      await expectStatus(a.request('POST', '/v1/families/me/log/restore', { entries: [epoch] }), 409);
+      expect((await db`select current_epoch from families where id = ${a.familyId}`)[0]!.current_epoch).toBe(1);
+    });
+
+    it('PROBE-02: a purchase moved by two families at once moves once', async () => {
+      for (let round = 0; round < 6; round++) {
+        const [a, b, c] = await Promise.all([newFamily(), newFamily(), newFamily()]);
+        const token = apple.sign({ originalTransactionId: `race-${randomUUID()}`, bundleId: 'baby.subby.app', productId: PRODUCTS.family, environment: 'Production' });
+        const body = { store: 'apple', product: PRODUCTS.family, token };
+        await a.request('POST', '/v1/purchases', body);
+        const results = await Promise.allSettled([b.request('POST', '/v1/purchases', { ...body, move: true }), c.request('POST', '/v1/purchases', { ...body, move: true })]);
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        const refused = results.find((r) => r.status === 'rejected')!.reason as HttpError;
+        expect(refused.status).toBe(409);
+        expect(refused.body).toMatchObject({ purchaseInUse: true, movableAt: expect.any(Number) });
+        const winner = results[0]!.status === 'fulfilled' ? b : c;
+        const [row] = await db`select family_id from purchases where id = ${`apple:${(JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()) as { originalTransactionId: string }).originalTransactionId}`}`;
+        expect(row!.family_id).toBe(winner.familyId);
+        // The family it left gets its devices' grace.
+        expect((await db`select limit_lowered_at from families where id = ${a.familyId}`)[0]!.limit_lowered_at).not.toBeNull();
+      }
+    });
+
+    it("PROBE-03: a recovery session is refused before a photo's or a push's body, taking no slot", async () => {
+      const { a, b } = await pairedFamily();
+      const { client: rec } = await recoverySession(a);
+      const { hostname, port } = new URL(url);
+      const open: ReturnType<typeof connect>[] = [];
+      // Sends only the head and keeps the connection open: the status must come without the body.
+      const stalled = (method: string, path: string, length: number, type: string) =>
+        new Promise<number>((resolve, reject) => {
+          const socket = connect(Number(port), hostname);
+          open.push(socket);
+          const timer = setTimeout(() => reject(new Error(`${method} ${path} waited for its body`)), 3000);
+          let data = '';
+          socket.on('data', (chunk) => {
+            data += chunk.toString('latin1');
+            const m = /^HTTP\/1\.1 (\d{3})/.exec(data);
+            if (m) (clearTimeout(timer), resolve(Number(m[1])));
+          });
+          socket.on('error', () => {});
+          socket.write(`${method} ${path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${rec.token}\r\nContent-Type: ${type}\r\nContent-Length: ${length}\r\n\r\n`);
+        });
+      try {
+        for (let i = 0; i < 4; i++) expect(await stalled('PUT', `/v1/blobs/${randomUUID()}`, 1_000_000, 'application/octet-stream')).toBe(403);
+        expect(await stalled('POST', '/v1/sync/push', 500_000, 'application/json')).toBe(403);
+        expect(await stalled('POST', '/v1/keys/rotate', 500_000, 'application/json')).toBe(403);
+        // The family's own phones still have all its slots.
+        await Promise.all([a.uploadFile(new Uint8Array(1000).fill(1)), a.uploadFile(new Uint8Array(1000).fill(2)), b.uploadFile(new Uint8Array(1000).fill(3))]);
+      } finally {
+        for (const socket of open) socket.destroy();
+      }
+    });
+
+    it('PROBE-06: live sockets are limited per IPv6 /48 too, and refused ones are cut quickly', async () => {
+      const limited = await createApp(baseConfig({ rateLimit: true, trustProxy: 'loopback' }));
+      await limited.listen({ port: 0, host: '127.0.0.1' });
+      const lUrl = (await limited.getUrl()).replace('[::1]', '127.0.0.1');
+      try {
+        const codes: number[] = [];
+        for (let i = 0; i < LIVE_LIMIT.burst * 4 + 3; i++) {
+          const s = new WsClient(`${lUrl.replace(/^http/, 'ws')}/v1/live`, { headers: { 'x-forwarded-for': `2001:db8:cafe:${(i + 1).toString(16)}::1` } });
+          codes.push(await new Promise<number>((resolve) => s.once('close', (c) => resolve(c))));
+        }
+        expect(codes.filter((c) => c === 4401)).toHaveLength(LIVE_LIMIT.burst * 4);
+        expect(codes.filter((c) => c === 1013)).toHaveLength(3);
+
+        // A client that never answers the close frame doesn't keep its socket (ws would wait 30 s).
+        const { hostname, port } = new URL(lUrl);
+        const started = Date.now();
+        await new Promise<void>((resolve, reject) => {
+          const socket = connect(Number(port), hostname);
+          const timer = setTimeout(() => (socket.destroy(), reject(new Error('Still open'))), 6000);
+          socket.on('data', () => {}); // read, never answer
+          socket.on('close', () => (clearTimeout(timer), resolve()));
+          socket.on('error', () => {});
+          socket.write(
+            `GET /v1/live HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\n\r\n`,
+          );
+        });
+        expect(Date.now() - started).toBeLessThan(5000);
+      } finally {
+        await limited.close();
+      }
     });
   });
 });

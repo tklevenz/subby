@@ -21,6 +21,8 @@ export const RULES: { name: string; method: string; route: string; limit: Limit 
   { name: 'log', method: 'POST', route: '/v1/families/me/log', limit: { burst: 60, perMinute: 20 } },
   // Only after the server was restored from a backup.
   { name: 'logRestore', method: 'POST', route: '/v1/families/me/log/restore', limit: { burst: 5, perMinute: 1 } },
+  // Sealing keys to a member that lacks them: after a restore or a recovery, one per member and epoch batch. Up to 2 MB.
+  { name: 'grant', method: 'POST', route: '/v1/keys/grant', limit: { burst: 60, perMinute: 20 } },
   // After a removal (retried up to three times when another phone pushed in between).
   { name: 'rotate', method: 'POST', route: '/v1/keys/rotate', limit: { burst: 10, perMinute: 2 } },
   { name: 'invite', method: 'POST', route: '/v1/invites', limit: { burst: 20, perMinute: 20 / 60 } },
@@ -34,6 +36,8 @@ export const RULES: { name: string; method: string; route: string; limit: Limit 
   // Each one is checked with the store.
   { name: 'purchase', method: 'POST', route: '/v1/purchases', limit: { burst: 30, perMinute: 30 / 60 } },
   { name: 'pushToken', method: 'PUT', route: '/v1/push/token', limit: { burst: 20, perMinute: 20 / 60 } },
+  // Unauthenticated, and each one costs a certificate chain and a signature check. Apple retries what it's refused.
+  { name: 'appleNotification', method: 'POST', route: '/v1/purchases/apple/notifications', limit: { burst: 30, perMinute: 30 } },
 ];
 /** Everything else (sync pull pages, keys, blob downloads), and requests no route matches. */
 export const DEFAULT_LIMIT: Limit = { burst: 600, perMinute: 600 };
@@ -101,8 +105,18 @@ const tooMany = (reply: FastifyReply, wait: number) =>
  * The open routes that create something or check a secret: also limited per IPv6 /48 (a site's whole allocation, so
  * a VPS can't spread over its 65,536 /64s), at this many times the rule.
  */
-const WIDE_RULES = new Set(['auth', 'family', 'claim']);
+const WIDE_RULES = new Set(['auth', 'family', 'claim', 'appleNotification']);
 const WIDE_FACTOR = 4;
+
+/**
+ * Takes one request from the client's bucket (`prefix`: the rule's name), and for an IPv6 client, when `wide`, from
+ * its /48's too. Returns 0 if allowed, else the seconds to wait.
+ */
+export function takeForClient(limiter: RateLimiter, prefix: string, ip: string, limit: Limit, wide: boolean): number {
+  const wait = limiter.take(`${prefix}${clientKey(ip)}`, limit);
+  if (wait || !wide || !ip.includes(':') || clientKey(ip).includes('.')) return wait;
+  return limiter.take(`${prefix}${clientKey(ip, 48)}`, { burst: limit.burst * WIDE_FACTOR, perMinute: limit.perMinute * WIDE_FACTOR });
+}
 
 /**
  * Answers 429 with Retry-After once a client is over its limit. Runs first, before any database lookup. Each rule
@@ -111,11 +125,7 @@ const WIDE_FACTOR = 4;
 export function installRateLimits(fastify: FastifyInstance, limiterFor: (rule: string) => RateLimiter = perRule()) {
   fastify.addHook('onRequest', async (request, reply) => {
     const { name, limit } = ruleFor(request.method, request.routeOptions.url);
-    const limiter = limiterFor(name);
-    let wait = limiter.take(clientKey(request.ip), limit);
-    if (!wait && WIDE_RULES.has(name) && request.ip.includes(':') && !clientKey(request.ip).includes('.')) {
-      wait = limiter.take(clientKey(request.ip, 48), { burst: limit.burst * WIDE_FACTOR, perMinute: limit.perMinute * WIDE_FACTOR });
-    }
+    const wait = takeForClient(limiterFor(name), '', request.ip, limit, WIDE_RULES.has(name));
     if (wait) await tooMany(reply, wait);
   });
 }
