@@ -30,7 +30,10 @@ description: Operate the Subby Sync server - Docker image and self-hosting, the 
 
 ## Production backups (`apps/server/deploy/production`, LAUNCH.md O2)
 - `backup.sh` (nightly systemd timer on the server) streams `pg_dump -Fc | age` to the `S3_BACKUP_BUCKET` (daily/weekly/monthly prefixes, deleted by the bucket's lifecycle after 8/36/95 days; the script never deletes); the server only has the age public key.
-- `ops-setup.sh` (run from the Mac) installs it and sets the bucket rules (photo bucket: versioning, 30 days).
+- Two Hetzner projects, since a Hetzner key reaches every bucket of its project: A (`16685698`) holds the photo bucket `subby-sync` and the server's photo key; B (`17325497`, "subby-backups") holds `subby-backups-locked` (Object Lock, every backup locked GOVERNANCE 95 days) and the writer key `backup.sh` uses. Bucket policies keep the writer from deleting or changing anything, and the photo key from purging old photo versions, changing the photo bucket, or reaching any backups.
+- `buckets.sh` (Mac only) applies all bucket settings (lock, lifecycle, policies) with the admin keys in `~/subby-signing/hetzner-{photo,backup}-admin.env`. Those never go on the server. Hetzner takes up to 15 minutes to apply a change; check with a request that must fail. aws-cli 2.17.0 prints `argument of type 'NoneType' is not iterable` for Hetzner's error replies, so read the status with `--debug`.
+- The old bucket `subby-backup` (project A) stays closed to the server until the locked bucket holds a monthly backup (February 2027); then delete it and its old key.
+- `ops-setup.sh` (run from the Mac) installs `backup.sh`, `monitor.sh` and their timers.
 - `restore-test.sh` restores into a throwaway Postgres on the Mac with `~/subby-backup.key`.
 - Backup retention is what the privacy policy promises; change both together.
 

@@ -7,8 +7,9 @@
 #
 # - pg_dump in custom format (compressed), encrypted with age, streamed to the bucket: nothing readable touches the disk.
 # - Every night goes to daily/, Sundays also to weekly/, the 1st of a month also to monthly/. The bucket's lifecycle
-#   rules (ops-setup.sh) delete them after 8, 36 and 95 days; this script deletes nothing. So data a family
-#   deleted is gone from backups after at most ~3 months (the privacy policy says so).
+#   rules (buckets.sh) delete them after 8, 36 and 95 days. Each is locked for 95 days (Object Lock) and the key here
+#   can't delete anything, so a broken-into server can't wipe them either; a daily one stays as a locked old version
+#   until then. So data a family deleted is gone from backups after at most ~3 months (the privacy policy says so).
 # - On success it writes backups/last-backup (UTC time and size) and reports to Healthchecks.io (HC_PING_BACKUP,
 #   LAUNCH.md O3), which emails when a run fails or none arrives for a day.
 # - Deletes deploy.sh's pre-deploy dumps older than 7 days (they stay unencrypted for a quick rollback).
