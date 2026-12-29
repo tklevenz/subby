@@ -12,6 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:security": "vitest run test/hardening.test.ts test/bodyGate.test.ts test/rateLimit.test.ts test/transfers.test.ts test/adversarial.test.ts",
     "coverage": "vitest run --coverage",
     "clean": "rm -rf node_modules dist",
     "smoke": "tsx test/smoke.ts",
