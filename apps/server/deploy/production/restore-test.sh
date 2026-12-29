@@ -18,8 +18,12 @@ NAME=subby-restore-test
 
 backup=${1:-$(ssh "$HOST" /opt/subby/backup.sh --list | awk '{print $NF}' | grep '^daily/' | sort | tail -1)}
 [[ -n $backup ]] || { echo "No backups in the bucket yet." >&2; exit 1; }
+# The name goes into a command on the server: only what backup.sh writes (a bucket listing could hold anything).
+[[ $backup =~ ^(daily|weekly|monthly)/subby-[0-9TZ-]+\.dump\.age$ ]] || { echo "Not a backup name: $backup" >&2; exit 1; }
 
 docker rm -f "$NAME" >/dev/null 2>&1 || true
+# The restored database is decrypted data: gone however this ends, unless KEEP=1 asked for it.
+trap '[[ ${KEEP:-} == 1 ]] || docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
 echo "→ Starting a throwaway Postgres ($NAME, port 54330)"
 docker run -d --name "$NAME" -e POSTGRES_USER=subby -e POSTGRES_PASSWORD=restore -e POSTGRES_DB=subby \
   -p 127.0.0.1:54330:5432 postgres:17-alpine >/dev/null
@@ -42,8 +46,6 @@ done
 missing=$(join -v2 <(sort <<<"$restored") <(sort <<<"$live") | wc -l | tr -d ' ')
 if [[ ${KEEP:-} == 1 ]]; then
   echo; echo "Left running: postgres://subby:restore@127.0.0.1:54330/subby (docker rm -f $NAME when done)"
-else
-  docker rm -f "$NAME" >/dev/null
 fi
 (( missing == 0 )) || { echo "✗ $missing table(s) missing from the backup" >&2; exit 1; }
 echo "✓ Restored $backup"

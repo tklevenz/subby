@@ -28,6 +28,16 @@ see each client's IP instead of Caddy's), then:
 docker compose --profile https up -d --build
 ```
 
+If the domain has an IPv6 address (an `AAAA` record), give the compose network IPv6 too (Docker 27 or newer):
+otherwise Docker forwards IPv6 clients from its own gateway address, and the request limits count every IPv6 user
+as one. Add this to the end of `docker-compose.yml`:
+
+```yaml
+networks:
+  default:
+    enable_ipv6: true
+```
+
 Caddy gets and renews a Let's Encrypt certificate automatically. In the app: Settings → Sync → Sync server
 `https://sync.example.com`.
 

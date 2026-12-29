@@ -33,7 +33,7 @@ curl -fsS --max-time 10 -o /dev/null "https://$site/" 2>/dev/null || problems+=(
 # Certificates (both names; Caddy renews them, this catches it failing to).
 tls_days() {
   local end
-  end=$(echo | openssl s_client -servername "$1" -connect "$1:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+  end=$(echo | timeout 10 openssl s_client -servername "$1" -connect "$1:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
   [[ -n $end ]] && echo $(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 )) || echo -1
 }
 tls=$(tls_days "$domain")
@@ -44,13 +44,14 @@ tls_site=$(tls_days "$site")
 # Disk, and what the database takes of it.
 disk=$(df --output=pcent / | tail -1 | tr -dc 0-9)
 (( disk < DISK_MAX )) || problems+=("disk ${disk}% full")
-db_bytes=$(docker compose exec -T db psql -U subby -d subby -Atc "select pg_database_size('subby')" </dev/null 2>/dev/null | tr -dc 0-9)
+db_bytes=$(timeout 20 docker compose exec -T db psql -U subby -d subby -Atc "select pg_database_size('subby')" </dev/null 2>/dev/null | tr -dc 0-9)
 [[ -n $db_bytes ]] || problems+=("database not answering")
 mem=$(free -m | awk '/^Mem:/ {print $7}')
 
-# The server's counters since it started (Prometheus text, on the container's own loopback only).
+# The server's counters since it started (Prometheus text, on the container's own loopback only). Busybox wget, not
+# `node -e fetch`: a second Node in the container costs ~65 MB each time (as the image's healthcheck found).
 metrics() {
-  docker compose exec -T server node -e "fetch('http://127.0.0.1:8788/metrics$1').then((r) => (r.ok ? r.text() : Promise.reject(r.status))).then((t) => process.stdout.write(t), () => process.exit(1))" </dev/null 2>/dev/null
+  timeout 60 docker compose exec -T server wget -q -T 45 -O - "http://127.0.0.1:8788/metrics$1" </dev/null 2>/dev/null
 }
 # One value; `metric name file` sums every line matching the regex `name` (labels included).
 metric() { awk -v k="$1" '{ v = $NF; $NF = ""; sub(/ $/, ""); if ($0 ~ "^" k "$") s += v } END { print s + 0 }' <<<"$2"; }
@@ -87,8 +88,11 @@ else
 
   today=$(date -u +%F)
   summary=
-  if [[ -n $day_date && $day_date != "$today" ]]; then
-    t=$(metrics '?totals=1')
+  # The day before's summary, once its totals are in: without them it would say 0 families, so the day's counts are
+  # kept and the next run tries again.
+  t=
+  [[ -n $day_date && $day_date != "$today" ]] && { t=$(metrics '?totals=1') || true; [[ -n $t ]] || problems+=("daily totals not answering"); }
+  if [[ -n $t ]]; then
     devices=$(grep '^subby_devices{' <<<"$t" | sed -E 's/^subby_devices\{access="(.*)"\} ([0-9]+)$/\1 \2/' | paste -sd, - | sed 's/,/, /g')
     tiers=$(grep '^subby_families_by_tier{' <<<"$t" | sed -E 's/^subby_families_by_tier\{tier="(.*)"\} ([0-9]+)$/\1 \2/' | paste -sd, - | sed 's/,/, /g')
     summary="$day_date: $(( day_req + d_req )) requests ($(( day_4xx + d_4xx )) 4xx, $(( day_5xx + d_5xx )) 5xx), pushes $(( day_push + d_push )) sent / $(( day_pushfail + d_pushfail )) failed, purchases $(( day_buy + d_buy )) verified / $(( day_buyfail + d_buyfail )) not"
@@ -98,7 +102,8 @@ else
   else
     (( day_req += d_req, day_4xx += d_4xx, day_5xx += d_5xx, day_push += d_push, day_pushfail += d_pushfail, day_buy += d_buy, day_buyfail += d_buyfail ))
   fi
-  day_date=$today
+  # Still the day before while its summary is owed.
+  [[ -n $day_date && $day_date != "$today" && -z $t ]] || day_date=$today
 fi
 
 status="disk ${disk}%, database $(( ${db_bytes:-0} / 1024 / 1024 )) MB, ${mem} MB memory available, TLS ${tls}/${tls_site} days$traffic"
@@ -113,8 +118,8 @@ fi
 
 if [[ ${1:-} == --dry ]]; then
   echo "${suffix:-ok} $message"
-  [[ -n ${summary:-} ]] && echo "summary $summary"
-  exit
+  [[ -z ${summary:-} ]] || echo "summary $summary"
+  exit 0
 fi
 
 if [[ -n $m ]]; then

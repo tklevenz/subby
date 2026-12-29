@@ -1,6 +1,13 @@
 # HTTPS for Subby Sync (Let's Encrypt, automatic). No access log: it would keep IP addresses.
 {
 	admin off
+	# A client gets 15 s to send its request headers (Caddy's default is a minute), so slow ones can't hold
+	# connections. Bodies have no limit here: a 20 MB photo on a slow network takes minutes (the server cuts stalls).
+	servers {
+		timeouts {
+			read_header 15s
+		}
+	}
 }
 
 {$DOMAIN} {
@@ -9,6 +16,7 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		-Server
+		-Via
 	}
 	# The server's largest body is a photo (MAX_BLOB_BYTES, 20 MiB); anything bigger stops here.
 	request_body {

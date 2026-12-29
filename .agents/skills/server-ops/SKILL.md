@@ -17,9 +17,14 @@ description: Operate the Subby Sync server - Docker image and self-hosting, the 
 - Android Auto Backup includes shared preferences (minus SecureStore) and the automatic backup files (`files/backups/`), via our own rules in `apps/mobile/plugins/withAutoBackup.js` (expo-secure-store's are off). Photos and the database are never in Google backup; keep it that way if backup rules change.
 - Verified locally: the full client flow against the container (pair, sync, photo, live).
 
+## Production containers (`deploy/production/docker-compose.yml`)
+- The compose network has IPv6 (`enable_ipv6`): without it, docker-proxy forwarded IPv6 clients from the gateway (172.18.0.1) and every IPv6 user shared one rate-limit bucket (found 2026-12-29). Check after network changes: an IPv6 connection must reach Caddy with its own address (`nsenter -t <caddy pid> -n ss -tn`).
+- Hardened: `no-new-privileges` and a PID cap on all three; the server runs with no capabilities, a read-only root (only `/tmp`, a 16 MB tmpfs, is writable) and `mem_limit: 640m`; Caddy keeps only `NET_BIND_SERVICE`. A server feature that writes files needs a volume or tmpfs added here.
+- `deploy.sh` runs remote commands with `pipefail`: a failed pre-deploy dump stops the deploy. Dumps are kept 3 deploys, at most 7 days.
+
 ## Admin commands (`node dist/admin.js …` inside the container; `src/admin.ts`)
 - `restored`: run after restoring a backup (README "Restoring a backup"). Counts up every family's `restore_gen` and notes its seq, so phones resync.
-- `status <family> | grant <family> backup|family | revoke-grants <family>`: purchases with `store: 'grant'` and no buyer, for our own family, support and press. No HTTP endpoint.
+- `status <family> | grant <family> backup|family | revoke-grants <family>`: purchases with `store: 'grant'` and no buyer, for our own family, support and press. No HTTP endpoint. Revoking works like a refund: devices over the lower limit get 48 hours of grace.
 - `refund <GPA order number>`: refunds a Google Play order in full and ends what it unlocked (live payments: only for the order the user names). Use it instead of Play Console, whose refunds don't reach the server by themselves; for one already refunded there it only does the second half.
 - A full test family for a device pass (never our own family): during the trial the limit is at least 10 whatever the tier, so move the trial into the past first (`update families set created_at = created_at - interval '15 days' where id = …` and the same for its `devices.added_at`), then `grant <family> backup` (limit 1). Revoke the grant afterwards.
 

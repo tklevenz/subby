@@ -21,6 +21,9 @@ echo "→ Installing backup.sh, monitor.sh and their timers on $HOST"
 scp -q "$HERE/backup.sh" "$HERE/monitor.sh" "$HOST:$DIR/"
 ssh "$HOST" "set -e
   chmod 0700 $DIR/backup.sh $DIR/monitor.sh
+  # The settings and keys: root only, the push and Play keys also readable by the server (uid 1000 in its image).
+  chmod 0600 $DIR/.env
+  chown -R root:1000 $DIR/secrets && chmod 0750 $DIR/secrets && find $DIR/secrets -type f -exec chmod 0640 {} +
   command -v age >/dev/null && command -v rclone >/dev/null || (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age rclone >/dev/null)
   cat > /etc/systemd/system/subby-backup.service <<'EOF'
 [Unit]
@@ -33,6 +36,8 @@ Type=oneshot
 WorkingDirectory=$DIR
 ExecStart=$DIR/backup.sh
 Nice=10
+# A hung dump or upload mustn't block the next nights' runs (a run takes about a minute).
+TimeoutStartSec=30min
 EOF
   cat > /etc/systemd/system/subby-backup.timer <<'EOF'
 [Unit]
@@ -55,6 +60,8 @@ After=docker.service
 Type=oneshot
 WorkingDirectory=$DIR
 ExecStart=$DIR/monitor.sh
+# Each check has its own timeout; this stops a run that still hangs before the next one is due.
+TimeoutStartSec=4min
 EOF
   cat > /etc/systemd/system/subby-monitor.timer <<'EOF'
 [Unit]
