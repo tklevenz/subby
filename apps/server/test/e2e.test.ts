@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RECOVERY_SIGNER, fromBase64, newRecoveryWords, recoveryIdentity, toBase64 } from '@subby/shared/crypto';
 import { WebSocket as WsClient } from 'ws';
 import { OPEN_BODY_LIMIT } from '../src/common/bodyGate';
@@ -18,6 +18,7 @@ import { Housekeeping } from '../src/common/housekeeping';
 import { Metrics } from '../src/common/metrics';
 import { AdminError, runAdmin } from '../src/admin';
 import { DB } from '../src/db/db';
+import { FamiliesService } from '../src/families/families.service';
 import { PurchasesService } from '../src/purchases/purchases';
 import { Entitlements } from '../src/sync/entitlements';
 import { HttpError, TestClient } from './client';
@@ -1420,6 +1421,25 @@ describe.skipIf(!reachable)('sync server', () => {
       await expectStatus(a.login(), 404);
     });
 
+    it("one inactive family that can't be deleted doesn't keep the others", async () => {
+      const [{ a }, { a: b }] = await Promise.all([pairedFamily(base), pairedFamily(base)]);
+      const ids = [a.familyId, b.familyId];
+      await db`update families set last_active_at = ${new Date(Date.now() - 366 * 86_400_000)} where id in ${db(ids)}`;
+      const families = hosted.get(FamiliesService);
+      const spy = vi.spyOn(families, 'delete').mockRejectedValueOnce(new Error('Unknown family'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        // The first fails, the second still goes, and the first goes next hour.
+        expect(await hosted.get(Housekeeping).run()).toMatchObject({ deleted: 1 });
+        expect(await db`select id from families where id in ${db(ids)}`).toHaveLength(1);
+        expect(await hosted.get(Housekeeping).run()).toMatchObject({ deleted: 1 });
+        expect(await db`select id from families where id in ${db(ids)}`).toHaveLength(0);
+      } finally {
+        spy.mockRestore();
+        warn.mockRestore();
+      }
+    });
+
     it('a Google refund lowers the limit, with 48 hours of grace, and is consumed (checked hourly)', async () => {
       const { a, b } = await pairedFamily(base);
       await ageFamily(a, 30);
@@ -1554,7 +1574,12 @@ describe.skipIf(!reachable)('sync server', () => {
       expect(lines.join('\n')).toContain('Tier: family, 2 of 10 devices');
       await admin('revoke-grants', a.familyId);
       expect(lines.at(-1)).toBe('Revoked 1 grant.');
-      expect((await entitlement(a)).tier).toBe('none');
+      // Like a refund: the devices over the lower limit get their 48 hours.
+      const after = await entitlement(a);
+      expect(after.tier).toBe('none');
+      expect(after.devices.map((d) => d.access)).toEqual(['grace', 'grace']);
+      await admin('revoke-grants', a.familyId);
+      expect(lines.at(-1)).toBe('Revoked 0 grants.');
       await expect(admin('grant', randomUUID(), 'family')).rejects.toThrow(AdminError);
       await expect(admin('grant', a.familyId, 'slot')).rejects.toThrow(AdminError);
       await expect(admin('nonsense')).rejects.toThrow(AdminError);

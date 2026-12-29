@@ -71,11 +71,12 @@ export async function runAdmin(db: Db, entitlements: Entitlements, purchases: Pu
       return;
     }
     case 'revoke-grants': {
-      const gone = await db
-        .update(schema.purchases)
-        .set({ revoked: true })
-        .where(and(eq(schema.purchases.familyId, familyId), eq(schema.purchases.store, 'grant'), eq(schema.purchases.revoked, false)))
-        .returning({ id: schema.purchases.id });
+      const grants = await db
+        .select({ id: schema.purchases.id })
+        .from(schema.purchases)
+        .where(and(eq(schema.purchases.familyId, familyId), eq(schema.purchases.store, 'grant'), eq(schema.purchases.revoked, false)));
+      // As a refund: the devices over the lower limit get their 48 hours (limit_lowered_at).
+      const gone = await purchases.setRevoked(grants.map((g) => g.id), true);
       print(`Revoked ${gone.length} grant${gone.length === 1 ? '' : 's'}.`);
       return;
     }

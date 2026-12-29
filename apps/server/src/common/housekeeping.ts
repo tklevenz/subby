@@ -67,7 +67,17 @@ export class Housekeeping implements OnModuleInit, OnModuleDestroy {
     if (this.config.mode !== 'hosted') return { pinged: 0, deleted: 0 };
     const { families: f } = schema;
     const gone = await this.db.select({ id: f.id }).from(f).where(lt(f.lastActiveAt, new Date(now - INACTIVE_DELETE_DAYS * DAY_MS)));
-    for (const { id } of gone) await this.families.delete(id);
+    // One at a time, each on its own: a family that fails (deleted meanwhile, its queue full) mustn't stop the rest,
+    // nor the weekly pushes below. It's tried again next hour.
+    let deleted = 0;
+    for (const { id } of gone) {
+      try {
+        await this.families.delete(id);
+        deleted++;
+      } catch (e) {
+        logError('Deleting an inactive family failed', e);
+      }
+    }
     const quiet = await this.db
       .select({ id: f.id })
       .from(f)
@@ -76,6 +86,6 @@ export class Housekeeping implements OnModuleInit, OnModuleDestroy {
       await this.db.update(f).set({ inactivityPingedAt: new Date(now) }).where(eq(f.id, id));
       await this.push.send(id, null).catch((e: unknown) => logError('Waking a quiet family failed', e));
     }
-    return { pinged: quiet.length, deleted: gone.length };
+    return { pinged: quiet.length, deleted };
   }
 }

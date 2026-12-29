@@ -742,6 +742,21 @@ describe.skipIf(!reachable)('adversarial security', () => {
       }
     });
 
+    it('refuses ambiguous request framing (no smuggling past a proxy)', async () => {
+      const h = 'POST /v1/families HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n';
+      const ambiguous = [
+        `${h}Content-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /healthz HTTP/1.1\r\nHost: x\r\n\r\n`,
+        `${h}Content-Length: 4\r\nContent-Length: 40\r\n\r\nabcd`,
+        `${h}Content-Length: 4, 40\r\n\r\nabcd`,
+        `${h}Transfer-Encoding: xchunked\r\n\r\n0\r\n\r\n`,
+        `${h}Transfer-Encoding: chunked, identity\r\n\r\n0\r\n\r\n`,
+        `${h}Transfer-Encoding : chunked\r\n\r\n0\r\n\r\n`,
+        `${h}Transfer-Encoding:\r\n chunked\r\n\r\n0\r\n\r\n`,
+        'POST /v1/families HTTP/1.1\nHost: x\nContent-Length: 0\n\n',
+      ];
+      for (const raw of ambiguous) expect((await rawHttp(url, raw)).status, JSON.stringify(raw.slice(h.length, h.length + 40))).toBe(400);
+    });
+
     it('enforces Content-Type separation and chunked OPEN_BODY_LIMIT without crashing', async () => {
       const a = await newFamily();
       // Raw bytes with parameters on a JSON route -> 415.
