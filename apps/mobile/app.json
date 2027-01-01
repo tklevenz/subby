@@ -2,7 +2,7 @@
   "expo": {
     "name": "Subby",
     "slug": "subby",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "scheme": "subby",
     "icon": "./assets/icon.png",
@@ -30,7 +30,7 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE"
       ],
-      "versionCode": 20
+      "versionCode": 21
     },
     "web": {
       "bundler": "metro"
