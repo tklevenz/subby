@@ -117,6 +117,35 @@ Subby is a personal log for parents, not a medical device: it gives no diagnosis
 One product: "Subby Family" (sync_family), a non-consumable, one-time purchase per family. Everything on one device is free and complete, for any number of children. Sync between devices is free for 14 days; after that, Subby Family keeps up to 10 of the family's devices syncing. No subscription.
 ```
 
+## What's new in 1.0.2 on the App Store (iOS skips 1.0.1)
+App Store Connect → the version → What's New, per language. 1.0.2 plus 1.0.1's sync fix (its other two fixes were for Android).
+
+```
+en-US
+Better sleep predictions. Bedtime now follows how the day's naps went: earlier after short naps, later after long or late ones. From 18 months, the first nap after a rough night comes earlier too. More reliable sync between your family's devices.
+
+de-DE
+Bessere Schlafvorhersagen. Die Schlafenszeit richtet sich jetzt nach den Nickerchen des Tages: früher nach kurzen, später nach langen oder späten. Ab 18 Monaten kommt nach einer unruhigen Nacht auch das erste Nickerchen früher. Zuverlässigerer Abgleich zwischen den Geräten deiner Familie.
+
+es-ES
+Mejores predicciones del sueño. La hora de dormir sigue ahora a las siestas del día: antes tras siestas cortas, más tarde tras siestas largas o tardías. A partir de los 18 meses, la primera siesta tras una mala noche también llega antes. Sincronización más fiable entre los dispositivos de tu familia.
+
+es-419
+Mejores predicciones del sueño. La hora de dormir ahora sigue a las siestas del día: más temprano después de siestas cortas, más tarde después de siestas largas o tardías. A partir de los 18 meses, la primera siesta después de una mala noche también llega antes. Sincronización más confiable entre los dispositivos de tu familia.
+
+fr-FR
+Des prévisions de sommeil plus justes. L'heure du coucher suit désormais les siestes de la journée : plus tôt après des siestes courtes, plus tard après des siestes longues ou tardives. Dès 18 mois, la première sieste après une nuit agitée arrive aussi plus tôt. Synchronisation plus fiable entre les appareils de votre famille.
+
+nl-NL
+Betere slaapvoorspellingen. De bedtijd volgt nu de dutjes van de dag: eerder na korte dutjes, later na lange of late. Vanaf 18 maanden komt na een onrustige nacht ook het eerste dutje eerder. Betrouwbaardere synchronisatie tussen de apparaten van je gezin.
+
+it-IT
+Previsioni del sonno migliori. L'ora della nanna ora segue i pisolini della giornata: prima dopo pisolini brevi, più tardi dopo quelli lunghi o tardivi. Dai 18 mesi, dopo una notte agitata anche il primo pisolino arriva prima. Sincronizzazione più affidabile tra i dispositivi della tua famiglia.
+
+pt-BR
+Previsões de sono melhores. A hora de dormir agora acompanha as sonecas do dia: mais cedo depois de sonecas curtas, mais tarde depois de sonecas longas ou tardias. A partir dos 18 meses, depois de uma noite agitada a primeira soneca também vem mais cedo. Sincronização mais confiável entre os dispositivos da sua família.
+```
+
 ## What's new in 1.0.2 (Play release notes, max 500 characters)
 
 ```
