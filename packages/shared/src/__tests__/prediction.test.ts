@@ -154,6 +154,7 @@ describe('suggestedSchedule', () => {
     // Nap 2's usual window (180 min) blended with the age norm (157.5 min): 173.25 min after 11:30.
     expect(items[2]).toMatchObject({ kind: 'nap', index: 1, start: at(0, 11, 30) + 173.25 * MIN });
     expect(items[2]).not.toHaveProperty('logged');
+    // Nap 2 is only planned: bedtime stays the usual one until the day's last nap is logged, as on Home.
     expect(items.at(-1)).toEqual({ kind: 'bedtime', at: at(0, 19, 30) });
   });
 
@@ -317,3 +318,108 @@ describe('sleep habits at the edges', () => {
   });
 });
 
+
+describe('bedtime after the day\'s last nap', () => {
+  // The week: nap 2 13:30–15:00, bedtime 19:30, so the usual stretch from the last nap to bedtime is 270 min.
+  const day = (nap2: [number, number, number, number]) => [
+    ...week(7),
+    entry({ type: 'sleep', nap: true }, at(0, 9, 30), at(0, 10, 30)),
+    entry({ type: 'sleep', nap: true }, at(0, nap2[0], nap2[1]), at(0, nap2[2], nap2[3])),
+  ];
+  const bedtimeAt = (nap2: [number, number, number, number], now: number) => {
+    const p = predictNextSleep(day(nap2), child, now)!;
+    expect(p.kind).toBe('bedtime');
+    return (p.earliest + p.latest) / 2;
+  };
+
+  it('is halfway between the usual bedtime and the nap\'s end plus the usual stretch', () => {
+    expect(bedtimeAt([13, 30, 15, 0], at(0, 15, 5))).toBe(at(0, 19, 30));
+    // A 30-minute nap: 14:00 + 4:30 = 18:30, so 19:00; a 2-hour one: 20:00, so 19:45.
+    expect(bedtimeAt([13, 30, 14, 0], at(0, 14, 5))).toBe(at(0, 19));
+    expect(bedtimeAt([13, 30, 15, 30], at(0, 15, 35))).toBe(at(0, 19, 45));
+  });
+
+  it('stays within 90 min before and 60 min after the usual bedtime', () => {
+    expect(bedtimeAt([11, 0, 11, 15], at(0, 11, 20))).toBe(at(0, 18));
+    expect(bedtimeAt([15, 0, 18, 0], at(0, 18, 5))).toBe(at(0, 20, 30));
+  });
+
+  it('is the usual bedtime when the nap window passed (skipped, or not logged)', () => {
+    const logs = [...week(7), entry({ type: 'sleep', nap: true }, at(0, 9, 30), at(0, 10, 30))];
+    expect(predictNextSleep(logs, child, at(0, 16, 30))).toMatchObject({ kind: 'bedtime', earliest: at(0, 19), latest: at(0, 20) });
+  });
+
+  it('stays put through the evening, and the Schedule screen agrees', () => {
+    // Nap 2 is done: no window passing later turns it into a skipped nap (that would bring back 19:30).
+    for (const now of [at(0, 14, 5), at(0, 17, 31), at(0, 19, 5)]) {
+      expect(bedtimeAt([13, 30, 14, 0], now)).toBe(at(0, 19));
+      expect(suggestedSchedule(day([13, 30, 14, 0]), child, now).items.at(-1)).toEqual({ kind: 'bedtime', at: at(0, 19) });
+    }
+    // A late nap 1 that leaves no room for nap 2 ends the day's naps too.
+    const late = [...week(7), entry({ type: 'sleep', nap: true }, at(0, 15), at(0, 16, 30))];
+    for (const now of [at(0, 17), at(0, 20, 24)]) {
+      const p = predictNextSleep(late, child, now)!;
+      expect(p).toMatchObject({ kind: 'bedtime', earliest: at(0, 19, 45), latest: at(0, 20, 45) });
+    }
+  });
+
+  it('leaves at least ¾ of the shortest wake window after a very late nap, without a cliff', () => {
+    // 8 months: the shortest window is 135 min, so 101.25 min after a nap ending 19:00 (past the +60 limit of 20:30).
+    expect(bedtimeAt([17, 45, 19, 0], at(0, 19, 5))).toBe(at(0, 19) + 101.25 * MIN);
+  });
+});
+
+describe('after a rough night', () => {
+  // About 28 months old: up 06:30, nap 12:45–14:00, bed 20:30. The first window: 375 min, blended 370.5.
+  const toddler = { birthDate: '2024-06-01' };
+  const days = (lastNight: [number, number][]) => {
+    const logs = [];
+    for (let d = -7; d < 0; d++) {
+      logs.push(entry({ type: 'sleep', nap: false }, at(d - 1, 20, 30), at(d, 6, 30)));
+      logs.push(entry({ type: 'sleep', nap: true }, at(d, 12, 45), at(d, 14)));
+    }
+    for (const [from, to] of lastNight) logs.push(entry({ type: 'sleep', nap: false }, from, to));
+    return logs;
+  };
+  const firstNap = (logs: ReturnType<typeof days>, who = toddler) => {
+    const p = predictNextSleep(logs, who, at(0, 6, 35))!;
+    return (p.earliest + p.latest) / 2;
+  };
+  const usual = at(0, 6, 30) + 370.5 * MIN;
+
+  it('brings the first nap forward, by ¾ of the extra time awake past 45 min, at most an hour', () => {
+    expect(firstNap(days([[at(-1, 20, 30), at(0, 6, 30)]]))).toBe(usual);
+    // Awake 01:00–02:45: 105 min more than usual, so 45 min earlier.
+    expect(firstNap(days([[at(-1, 20, 30), at(0, 1)], [at(0, 2, 45), at(0, 6, 30)]]))).toBe(usual - 45 * MIN);
+    // Awake 01:00–03:30: 150 min, capped at an hour.
+    expect(firstNap(days([[at(-1, 20, 30), at(0, 1)], [at(0, 3, 30), at(0, 6, 30)]]))).toBe(usual - 60 * MIN);
+  });
+
+  it('counts a waking too long to merge (over 3 h), and the Schedule screen agrees', () => {
+    const logs = days([[at(-1, 20, 30), at(-1, 23)], [at(0, 2, 30), at(0, 6, 30)]]);
+    expect(firstNap(logs)).toBe(usual - 60 * MIN);
+    const { items } = suggestedSchedule(logs, toddler, at(0, 6, 35));
+    expect(items[1]).toMatchObject({ kind: 'nap', index: 0, start: usual - 60 * MIN });
+  });
+
+  it('counts overlapping pieces (kept both after a sync) once', () => {
+    const night: [number, number][] = [[at(-1, 20, 30), at(0, 1)], [at(-1, 20, 30), at(0, 1)], [at(0, 2, 45), at(0, 6, 30)]];
+    expect(firstNap(days(night))).toBe(usual - 45 * MIN);
+  });
+
+  it('measures against the nights before, not the one that just ended', () => {
+    // Three nights of history, the last with 120 min awake, then 150 min tonight: usual is 0 min, so 60 min earlier
+    // (with tonight counted as usual, the median would be 60 and the nap only 34 min earlier).
+    const logs = days([[at(-1, 20, 30), at(0, 1)], [at(0, 3, 30), at(0, 6, 30)]])
+      .filter((l) => l.startedAt >= at(-4, 12) && !(l.startedAt === at(-2, 20, 30) && l.endedAt === at(-1, 6, 30)))
+      .concat([entry({ type: 'sleep', nap: false }, at(-2, 20, 30), at(-1, 1)), entry({ type: 'sleep', nap: false }, at(-1, 3), at(-1, 6, 30))]);
+    expect(firstNap(logs)).toBe(usual - 60 * MIN);
+  });
+
+  it('needs at least 90 min more awake than usual, and 18 months of age', () => {
+    expect(firstNap(days([[at(-1, 20, 30), at(0, 1)], [at(0, 2, 15), at(0, 6, 30)]]))).toBe(usual);
+    const baby = { birthDate: '2026-02-15' };
+    const rough = days([[at(-1, 20, 30), at(0, 1)], [at(0, 3, 30), at(0, 6, 30)]]);
+    expect(firstNap(rough, baby)).toBe(firstNap(days([[at(-1, 20, 30), at(0, 6, 30)]]), baby));
+  });
+});

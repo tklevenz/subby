@@ -136,6 +136,8 @@ export type SleepHabits = {
   napLength: number | null;
   /** The most naps at least `NAP_DAY_SHARE` of the days had (0 when naps are rarely taken or logged). */
   napsPerDay: number | null;
+  /** Median minutes awake in a night (its wakings, a long one between two stretches included), before today's. */
+  nightAwake: number | null;
 };
 
 const MIN_SAMPLES = 3;
@@ -150,6 +152,56 @@ const NAP_DAY_SHARE = 0.3;
  * history put the actual start within ±30 min about half the time (±15 min: a third).
  */
 const RANGE_MIN = 30;
+/**
+ * Bedtime after a nap logged today is halfway between the usual bedtime and the nap's end plus the usual stretch
+ * from the last nap to bedtime, at most this much earlier or later than the usual one, minutes. Real bedtimes sit
+ * between the clock and how long the baby has been up (toddler studies find the same: a longer or later nap, a later
+ * sleep onset). Replayed on the Baby Buddy history (before Subby's predictions could steer it): the average miss
+ * 35 → 23 min, within ±30 min 55 → 76 %; tighter limits (45/20), or never later, were worse.
+ */
+const BEDTIME_EARLIER = 90;
+const BEDTIME_LATER = 60;
+/**
+ * A rough night: at least this many minutes more awake than usual. From `ROUGH_NIGHT_MONTHS`, the first nap then
+ * comes earlier, by ¾ of the extra time past 45 min, at most an hour (or a quarter of the window). Replayed, it only
+ * helped from about 18 months (as a baby, the first nap kept its time after a rough night); rough nights are rare, so
+ * it's kept cautious. How long the night was doesn't count: a short night is mostly an early start, and the first nap
+ * then holds to the clock, if anything.
+ */
+const ROUGH_NIGHT_MIN = 90;
+const ROUGH_NIGHT_MONTHS = 18;
+
+/**
+ * Minutes awake within a night sleep merged by `completedSleeps`: the gaps between its pieces. Pieces that overlap
+ * (two devices logging the same sleep, kept both) don't hide a waking.
+ */
+function awakeWithin(night: SleepEntry, sleeps: SleepEntry[]): number {
+  const pieces = sleeps
+    .filter((s) => !isNap(s) && s.endedAt !== null && s.startedAt >= night.startedAt && s.endedAt <= night.endedAt!)
+    .sort((a, b) => a.startedAt - b.startedAt);
+  let awake = 0;
+  let end = night.startedAt;
+  for (const p of pieces) {
+    awake += Math.max(0, p.startedAt - end);
+    end = Math.max(end, p.endedAt!);
+  }
+  return (awake + Math.max(0, night.endedAt! - end)) / MIN;
+}
+
+/** Minutes awake in the night ending with `completed[i]`, with the stretches before it that it continues. */
+function nightAwake(completed: SleepEntry[], i: number, sleeps: SleepEntry[]): number {
+  let m = awakeWithin(completed[i], sleeps);
+  for (; i > 0 && continuesNight(completed[i - 1], completed[i]); i--) {
+    m += (completed[i].startedAt - completed[i - 1].endedAt!) / MIN + awakeWithin(completed[i - 1], sleeps);
+  }
+  return m;
+}
+
+/** A night that ended in the morning (not one continued by a later stretch, or a sleep ending in the evening). */
+const endsNight = (completed: SleepEntry[], i: number) =>
+  !isNap(completed[i]) &&
+  new Date(completed[i].endedAt!).getHours() < 14 &&
+  !(i + 1 < completed.length && continuesNight(completed[i], completed[i + 1]));
 
 /** The baby's own patterns over the 7 days before `now`. */
 export function sleepHabits(all: LogEntry[], now: number, days = 7): SleepHabits {
@@ -172,6 +224,11 @@ export function sleepHabits(all: LogEntry[], now: number, days = 7): SleepHabits
   // The morning wake-up comes from mornings: a stretch that ended in the evening (a long waking after it) isn't one.
   const mornings = nights.filter((n) => new Date(n.endedAt!).getHours() < 14);
   const naps = recent.filter(isNap);
+  const pieces = logs.filter(isSleep);
+  // Nights before today's: the one that just ended is measured against them, not against itself.
+  const awake = completed.flatMap((n, i) =>
+    n.startedAt >= since && n.endedAt! < startOfDay(now) && endsNight(completed, i) ? [nightAwake(completed, i, pieces)] : [],
+  );
   // Bedtime is each night's first stretch: a stretch after a long waking would pull it towards midnight and beyond.
   const bedtimes = nights.filter((n) => {
     const prev = completed[completed.indexOf(n) - 1];
@@ -211,7 +268,33 @@ export function sleepHabits(all: LogEntry[], now: number, days = 7): SleepHabits
       for (let k = Math.max(...counts); k > 0; k--) if (counts.filter((c) => c >= k).length >= NAP_DAY_SHARE * days.length) return k;
       return 0;
     })(),
+    nightAwake: awake.length >= MIN_SAMPLES ? median(awake) : null,
   };
+}
+
+/**
+ * Minutes the first wake window is shortened after the night `completed[i]`: from `ROUGH_NIGHT_MONTHS`, when the baby
+ * was awake at least `ROUGH_NIGHT_MIN` more than usual (the baby's own usual only).
+ */
+function roughNightShift(completed: SleepEntry[], i: number, sleeps: SleepEntry[], habits: SleepHabits, months: number, windowMin: number): number {
+  if (months < ROUGH_NIGHT_MONTHS || habits.nightAwake === null || !endsNight(completed, i)) return 0;
+  const extra = nightAwake(completed, i, sleeps) - habits.nightAwake;
+  return extra < ROUGH_NIGHT_MIN ? 0 : Math.min(0.75 * (extra - 45), 60, 0.25 * windowMin);
+}
+
+/**
+ * Bedtime once the day's naps are done, from the last wake-up. After a nap logged today, halfway between the usual
+ * bedtime and the nap's end plus the usual stretch to bedtime (see `BEDTIME_EARLIER`); otherwise (the nap skipped or
+ * unlogged, or no history) the usual one, since the morning's wake-up says little about bedtime. At least ¾ of the
+ * shortest wake window after waking (a late nap: no cliff to a full window's length a minute later).
+ */
+function bedtimeAfter(wakeAt: number, usualBedtime: number, afterLoggedNap: boolean, habits: SleepHabits, norms: AgeNorms): number {
+  let at = usualBedtime;
+  if (afterLoggedNap && habits.bedtimeClock !== null && habits.bedtimeWindow !== null) {
+    const tired = wakeAt + habits.bedtimeWindow * MIN;
+    at = Math.min(Math.max((usualBedtime + tired) / 2, usualBedtime - BEDTIME_EARLIER * MIN), usualBedtime + BEDTIME_LATER * MIN);
+  }
+  return Math.max(at, wakeAt + norms.wakeMin * 0.75 * MIN);
 }
 
 export type SleepPrediction = {
@@ -291,7 +374,8 @@ export function predictNextSleep(
   const last = completedSleeps(sleeps).at(-1);
   if (!last) return null;
 
-  const norms = ageNorms(growthAgeMonths(child, now));
+  const months = growthAgeMonths(child, now);
+  const norms = ageNorms(months);
   const habits = sleepHabits(sleeps, now);
   const wakeAt = last.endedAt!;
 
@@ -309,7 +393,9 @@ export function predictNextSleep(
 
   const napsPerDay = plannedNaps(habits, norms);
   const nap = blend(habits.napWindows.get(napIndex), norms);
-  const napStart = wakeAt + nap.center * MIN;
+  // After a rough night the first nap comes earlier (the window's own history only).
+  const shift = napIndex === 0 && nap.personal ? roughNightShift(sorted, sorted.length - 1, sleeps, habits, months, nap.center) : 0;
+  const napStart = wakeAt + (nap.center - shift) * MIN;
   const bedClock = planBedtime(habits, norms);
   const bedtimeClock = bedClock !== null ? atClock(wakeAt, bedClock) : null;
   // Without a recent wake-up (a night or naps went unlogged), nothing: over 12 h awake, unless the day's bedtime is
@@ -338,13 +424,14 @@ export function predictNextSleep(
   const passed = napStart + (half + 30) * MIN < now;
   // Under 3 months a passed window means naps go unlogged, not that the day's are done: nothing until bedtime is next.
   if (passed && norms.bedtime === null && !napRunsIntoBedtime(now + nap.center * MIN, napMinutes, bedtimeClock, norms)) return null;
-  const isBedtime = napIndex >= napsPerDay || napRunsIntoBedtime(napStart, napMinutes, bedtimeClock, norms) || passed;
+  // The day's naps are done (not the same as a passed window, which can come after them too: that's a nap skipped).
+  const napsDone = napIndex >= napsPerDay || napRunsIntoBedtime(napStart, napMinutes, bedtimeClock, norms);
+  const isBedtime = napsDone || passed;
 
   if (isBedtime) {
     const bed = blend(habits.bedtimeWindow, norms);
-    const byWindow = wakeAt + bed.center * MIN;
-    // Prefer the usual bedtime (naps may simply not be logged), unless it leaves too short a window.
-    const center = bedtimeClock - wakeAt >= norms.wakeMin * 0.75 * MIN ? bedtimeClock : byWindow;
+    // After today's last nap, by how it went; when a nap was still due (skipped or unlogged), the usual bedtime.
+    const center = bedtimeAfter(wakeAt, bedtimeClock, isNap(last) && napsDone, habits, norms);
     return {
       kind: 'bedtime',
       earliest: center - RANGE_MIN * MIN,
@@ -383,7 +470,8 @@ export function suggestedSchedule(
   child: Pick<Child, 'birthDate'>,
   now: number,
 ): { items: ScheduleItem[]; basis: 'age' | 'personal'; norms: AgeNorms; planned: boolean } {
-  const norms = ageNorms(growthAgeMonths(child, now));
+  const months = growthAgeMonths(child, now);
+  const norms = ageNorms(months);
   const habits = sleepHabits(logs, now);
   const today = startOfDay(now);
   const bedClock = planBedtime(habits, norms);
@@ -392,9 +480,8 @@ export function suggestedSchedule(
 
   // Today's logged wake-up, unless the night may not be over: awake in the night, or back asleep since.
   const usualWake = habits.wakeClock ?? 7 * 60;
-  const night = completedSleeps(logs)
-    .filter((l) => !isNap(l) && l.endedAt! >= today && l.endedAt! < today + 14 * H)
-    .at(-1);
+  const completed = completedSleeps(logs);
+  const night = completed.filter((l) => !isNap(l) && l.endedAt! >= today && l.endedAt! < today + 14 * H).at(-1);
   const backAsleep = night && logs.some((l) => isSleep(l) && l.endedAt === null && !isNap(l) && l.startedAt - night.endedAt! < NIGHT_GAP_MS);
   const wakeLogged = night !== undefined && !backAsleep && !stillNight(night, now, habits.wakeClock);
   // Back asleep past the usual wake-up: still this morning's night, so the day starts no earlier than now (and that
@@ -423,14 +510,18 @@ export function suggestedSchedule(
   // The rest of the day, from the last wake-up. A nap that would run into the usual bedtime is left out.
   const napsPerDay = plannedNaps(habits, norms);
   for (; index < napsPerDay; index++) {
-    const start = t + blend(habits.napWindows.get(index), norms).center * MIN;
+    const win = blend(habits.napWindows.get(index), norms);
+    // The first nap after a rough night, when nothing was logged since: earlier, as on Home.
+    const shift = index === 0 && wakeLogged && win.personal ? roughNightShift(completed, completed.indexOf(night), logs.filter(isSleep), habits, months, win.center) : 0;
+    const start = t + (win.center - shift) * MIN;
     if (napRunsIntoBedtime(start, napLength(index) / MIN, usualBedtime, norms)) break;
     const end = start + napLength(index);
     items.push({ kind: 'nap', start, end, index });
     t = end;
   }
-  const byWindow = t + blend(habits.bedtimeWindow, norms).center * MIN;
-  items.push({ kind: 'bedtime', at: usualBedtime - t >= norms.wakeMin * 0.75 * MIN ? usualBedtime : byWindow });
+  // Bedtime follows the day's last nap once that one is logged (no planned nap after it), as on Home.
+  const last = items.at(-1)!;
+  items.push({ kind: 'bedtime', at: bedtimeAfter(t, usualBedtime, last.kind === 'nap' && last.logged === true, habits, norms) });
   return { items, basis: basis(habits), norms, planned: true };
 }
 
