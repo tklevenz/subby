@@ -14,6 +14,7 @@ import { useChildStore } from '../../store/useChildStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useSyncStore } from '../../features/sync/state';
 import { diagnostics } from '../../features/diagnostics';
+import { openStoreReview } from '../../features/reviewPrompt';
 import { Card, Row, Segmented, Toggle, SectionLabel, Chevron } from '../../components/ui';
 import { colors } from '../../theme/colors';
 import { SubMono, Wordmark } from '../../components/brand/Sub';
@@ -221,6 +222,7 @@ export default function SettingsScreen() {
 
       <SectionLabel>{t('settings.about')}</SectionLabel>
       <Card>
+        <Row label={t('settings.rate')} onPress={openStoreReview} right={<Chevron />} />
         <Row label={t('settings.privacy')} onPress={() => void Linking.openURL(PRIVACY_URL)} right={<Chevron />} />
         <Row label={t('settings.terms')} onPress={() => void Linking.openURL(TERMS_URL)} right={<Chevron />} />
         <Row label={t('settings.sourceCode')} onPress={() => void Linking.openURL(SOURCE_URL)} right={<Chevron />} />

@@ -4,8 +4,10 @@ import { Tabs } from 'expo-router';
 import SheetHost from '../../components/sheets/SheetHost';
 import { ChartLine, ClockRotateLeft, Gear, House } from '../../components/icons';
 import { colors } from '../../theme/colors';
+import { useReviewClock } from '../../features/reviewPrompt';
 
 export default function TabsLayout() {
+  useReviewClock();
   return (
     <>
       <Tabs

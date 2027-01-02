@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { eq } from 'drizzle-orm';
-import { DEFAULT_FAMILY_ALERTS, DEFAULT_REMINDERS, type FamilyAlertSettings, type ReminderSettings, type UnitSystem } from '@subby/shared';
+import { DEFAULT_FAMILY_ALERTS, DEFAULT_REMINDERS, type FamilyAlertSettings, type ReminderSettings, type ReviewPromptState, type UnitSystem } from '@subby/shared';
 import type { DeviceLogEntry, LogSeen, RestoreFloor } from '@subby/shared/crypto';
 import { db, schema } from '../db/client';
 import { getCalendars, getLocales } from 'expo-localization';
@@ -37,6 +37,8 @@ export type Settings = {
   unlockOfferDeclined: string | null;
   /** Device-local: automatic backups into the app's storage (`features/autoBackup`); null until chosen. */
   autoBackup: AutoBackupSettings | null;
+  /** Device-local: when the store's rating prompt may be asked for (`features/reviewPrompt`); null until the tabs first show. */
+  reviewPrompt: ReviewPromptState | null;
 };
 
 export type AutoBackupSettings = {
@@ -117,6 +119,7 @@ const DEFAULTS: Settings = {
   shareNudge: null,
   unlockOfferDeclined: null,
   autoBackup: null,
+  reviewPrompt: null,
 };
 
 interface SettingsState extends Settings {

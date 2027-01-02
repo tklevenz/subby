@@ -63,5 +63,8 @@ Settings → Backup & restore (automatic backups on top, then the manual file); 
 ## Diagnostics (`features/diagnostics.ts`)
 Settings → Help → Share diagnostics: a plain-text report for support (version, system, counts, reminders, background, sync status and `useSyncStore.lastError`, access), shown first and shared only through the share sheet. No names, ids or own-server address; no analytics or crash SDK.
 
+## Store rating (`features/reviewPrompt.ts`, LAUNCH.md X9)
+- The native prompt only (`expo-store-review`, lazy via `optionalModule`), asked for 3 s into History or Trends (`useReviewPrompt`) when shared `shouldAskForReview` allows it; `useReviewClock` in the tabs layout starts `settings.reviewPrompt.since` (device-local). Noted before asking; not on TestFlight. Settings → About → Rate Subby opens the store page (`openStoreReview`).
+
 ## Helpers
 `features/errorMessage` (`errorMessage(e)`), `useAsyncAction` (busy/error), `usePoll` (never overlapping ticks), `usePayloadForm`, `optionalModule` (lazy native modules; Expo Go). Shared: `notePhoto`, `endBeforeStart`, `sameName`, `hasStool`, `MEASURES`, `MINUTE_MS`/`HOUR_MS`/`DAY_MS`.

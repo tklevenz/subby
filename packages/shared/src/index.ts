@@ -19,3 +19,4 @@ export * from './domain/nights';
 export * from './domain/sleepConflicts';
 export * from './domain/familyAlerts';
 export * from './domain/photo';
+export * from './domain/reviewPrompt';

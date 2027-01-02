@@ -12,9 +12,11 @@ import { useLogQuery } from '../../store/queries';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { formatDayLabel, useNow } from '../../store/timeHelpers';
 import { colors } from '../../theme/colors';
+import { useReviewPrompt } from '../../features/reviewPrompt';
 
 /** History: one day as a timeline, with wake windows and the day's totals. */
 export default function HistoryScreen() {
+  useReviewPrompt();
   const insets = useSafeAreaInsets();
   const now = useNow(MINUTE_MS);
   const units = useSettingsStore((s) => s.units);

@@ -13,6 +13,7 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { useNow } from '../../store/timeHelpers';
 import { colors } from '../../theme/colors';
 import { EmptyState } from '../../components/brand/EmptyState';
+import { useReviewPrompt } from '../../features/reviewPrompt';
 
 const RANGE_VALUES = ['7', '14', '30'] as const;
 const ranges = () => RANGE_VALUES.map((value) => ({ value, label: t('trends.days', { count: Number(value) }) }));
@@ -21,6 +22,7 @@ const one = (n: number) => formatNumber(n, { minimumFractionDigits: 1, maximumFr
 
 
 export default function TrendsScreen() {
+  useReviewPrompt();
   const insets = useSafeAreaInsets();
   const now = useNow(MINUTE_MS);
   const units = useSettingsStore((s) => s.units);
